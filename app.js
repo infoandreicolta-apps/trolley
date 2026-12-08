@@ -716,11 +716,12 @@
           ? '<div class="ilist">' + section.items.map(miniHtml).join('') + '</div>'
           : '<div class="grid">' + section.items.map(cardHtml).join('') + '</div>')).join('')
       : '<div class="empty"><p>' + (state.search.trim() ? 'No items match.' : 'No items yet.') + '</p></div>';
+    const toBuy = totals().buy;
     return '<header class="head"><div><div class="eyebrow">Everything I buy</div><h1>My items</h1></div>' +
       '<div class="head-actions"><div class="viewtog" role="group" aria-label="Item layout">' +
       '<button type="button" class="hbtn sm' + (listMode ? '' : ' on') + '" data-action="layout" data-layout="grid" aria-pressed="' + (listMode ? 'false' : 'true') + '" aria-label="Grid view">' + IC.grid + '</button>' +
       '<button type="button" class="hbtn sm' + (listMode ? ' on' : '') + '" data-action="layout" data-layout="list" aria-pressed="' + (listMode ? 'true' : 'false') + '" aria-label="List view">' + IC.list + '</button>' +
-      '</div><button type="button" class="hbtn on" data-action="add" aria-label="Add item">' + IC.plus(24, 2.8) + '</button></div></header>' +
+      '</div><span class="buy-pill" data-total="header" aria-label="To buy ' + money(toBuy) + '">' + money(toBuy) + '</span></div></header>' +
       '<div class="scroll" data-scroll="main"><div class="search">' + IC.search +
       '<input id="search" type="search" placeholder="Search my items" value="' + esc(state.search) + '" autocomplete="off" enterkeyhint="search" aria-label="Search my items"></div>' +
       '<div class="chips">' + chips + '</div>' + body + toolsHtml() + '</div>' +

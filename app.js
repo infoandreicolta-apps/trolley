@@ -33,7 +33,7 @@
     focus: '',
     toast: null,
     openSwipe: null,
-    catalogueView: 'grid',
+    catalogueView: 'list',
     updateReady: false,
   };
 
@@ -312,8 +312,14 @@
     try {
       const localEye = localStorage.getItem('trolley-hide');
       if (localEye === '1' || localEye === '0') state.hideCrossed = localEye === '1';
-      const layout = localStorage.getItem('trolley-catalogue-view');
-      if (layout === 'list' || layout === 'grid') state.catalogueView = layout;
+      // v3 shows the compact list once, even if an older visit stored grid. After that, the toggle sticks.
+      if (localStorage.getItem('trolley-catalogue-migrated') !== 'v3') {
+        localStorage.setItem('trolley-catalogue-view', 'list');
+        localStorage.setItem('trolley-catalogue-migrated', 'v3');
+        state.catalogueView = 'list';
+      } else {
+        state.catalogueView = localStorage.getItem('trolley-catalogue-view') === 'grid' ? 'grid' : 'list';
+      }
     } catch (error) { /* storage off */ }
     state.store = (await db.getMeta('store')) || 'Lidl';
     state.place = (await db.getMeta('place')) || 'Cricklewood';
@@ -542,11 +548,16 @@
       ? figures.count + (figures.count === 1 ? ' item' : ' items') + ' · crossed-off items hidden'
       : 'Tap an item to cross it off';
     const eyeLabel = state.hideCrossed ? 'Show crossed-off items' : 'Hide crossed-off items';
+    const hasItems = state.items.some((item) => item.onList);
+    const emptyBtn = hasItems
+      ? '<button type="button" class="empty-btn" data-action="empty-ask" aria-label="Empty Trolley">Empty</button>'
+      : '';
     return '<header class="head"><div>' +
       '<button type="button" class="eyebrow" data-action="menu" aria-haspopup="dialog">' + esc(eyebrow) + '</button>' +
       '<h1>' + title + '</h1><p class="sub">' + esc(sub) + '</p></div>' +
+      '<div class="head-actions">' + emptyBtn +
       '<button type="button" class="hbtn' + (state.hideCrossed ? ' on' : '') + '" data-action="eye" aria-pressed="' + (state.hideCrossed ? 'true' : 'false') + '" aria-label="' + eyeLabel + '">' +
-      (state.hideCrossed ? IC.eyeoff : IC.eye) + '</button></header>';
+      (state.hideCrossed ? IC.eyeoff : IC.eye) + '</button></div></header>';
   }
 
   function totalBarHtml() {
@@ -574,7 +585,7 @@
     if (!groups.length) {
       body = state.hideCrossed
         ? '<div class="empty"><p>Everything in the Trolley is crossed off.</p><button type="button" data-action="eye">Show crossed-off items</button></div>'
-        : '<div class="empty"><p>Nothing in the Trolley yet.</p><button type="button" data-action="nav" data-nav="items">Add from My items</button></div>';
+        : '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.list + '</div><h2>Your Trolley is empty</h2><p>Anything you take off stays in My items.</p><button type="button" class="cta" data-action="nav" data-nav="items">Add from My items</button></div>';
     } else {
       body = groups.map((group) => (
         '<div class="catwrap"><div class="cat" data-cat="' + esc(group.name) + '" style="background:' + esc(categoryColor(group.name)) + '"><span>' + esc(group.name) + '</span><span class="sub">' + money(group.subtotal) + '</span></div><div class="rows">' +
@@ -717,6 +728,8 @@
   function menuHtml() {
     return '<div class="sheet menu" role="dialog" aria-label="Trip"><div class="grab"></div>' +
       '<div class="sh"><span class="t">Trip</span><button type="button" class="c" data-action="close-sheet">Close</button></div>' +
+      '<button type="button" class="menuitem danger" data-action="empty-ask">Empty Trolley</button>' +
+      '<p class="menunote">Takes everything off the trolley. Items stay in My items.</p>' +
       '<button type="button" class="menuitem" data-action="reset-ask">Reset trip</button>' +
       '<p class="menunote">Un-cross everything. Quantities stay as they are.</p>' +
       '<button type="button" class="menuitem" data-action="export">Export backup</button>' +
@@ -728,6 +741,13 @@
   }
 
   function dialogHtml() {
+    if (dialog.actionSheet) {
+      return '<div class="actionsheet" role="alertdialog" aria-modal="true" aria-label="' + esc(dialog.title) + '">' +
+        '<div class="as-group"><p class="as-title">' + esc(dialog.title) + '</p>' +
+        (dialog.body ? '<p class="as-sub">' + esc(dialog.body) + '</p>' : '') +
+        '<button type="button" class="as-btn danger" data-action="dialog-ok">' + esc(dialog.confirm) + '</button></div>' +
+        '<div class="as-group"><button type="button" class="as-btn" data-action="dialog-cancel">Cancel</button></div></div>';
+    }
     return '<div class="confirm" role="alertdialog" aria-modal="true"><h3>' + esc(dialog.title) + '</h3><p>' + esc(dialog.body) + '</p>' +
       '<div class="confirm-actions"><button type="button" class="btn o" data-action="dialog-cancel">Cancel</button>' +
       '<button type="button" class="btn ' + (dialog.danger ? 'danger' : 'y') + '" data-action="dialog-ok">' + esc(dialog.confirm) + '</button></div></div>';
@@ -790,7 +810,7 @@
     }
   }
 
-  function showToast(message, undo) {
+  function showToast(message, undo, duration) {
     state.toast = { message, undo: !!undo };
     undoFn = undo || null;
     render();
@@ -799,7 +819,7 @@
       state.toast = null;
       undoFn = null;
       render();
-    }, 3400);
+    }, duration || 3400);
   }
 
   function ask(options) {
@@ -905,6 +925,41 @@
       await db.putItem(item);
       render();
     });
+  }
+
+  async function emptyTrolley() {
+    const snapshot = [];
+    const changed = [];
+    state.items.forEach((item) => {
+      if (!item.onList) return;
+      snapshot.push({ id: item.id, crossed: item.crossed });
+      item.onList = false;
+      item.crossed = false;
+      item.updatedAt = Date.now();
+      changed.push(item);
+    });
+    state.openSwipe = null;
+    dialog = null;
+    state.sheet = null;
+    if (!changed.length) {
+      render();
+      return;
+    }
+    render();
+    await db.putItems(changed);
+    showToast('Trolley emptied', async () => {
+      const restored = [];
+      snapshot.forEach((prev) => {
+        const item = findItem(prev.id);
+        if (!item) return;
+        item.onList = true;
+        item.crossed = prev.crossed;
+        item.updatedAt = Date.now();
+        restored.push(item);
+      });
+      await db.putItems(restored);
+      render();
+    }, 4500);
   }
 
   async function removeFromList(id) {
@@ -1374,6 +1429,20 @@
     if (action === 'unlist' || action === 'remove-row') {
       state.openSwipe = null;
       removeFromList(id);
+      return;
+    }
+    if (action === 'empty-ask') {
+      state.sheet = null;
+      const count = state.items.filter((item) => item.onList).length;
+      if (!count) return;
+      ask({
+        actionSheet: true,
+        title: 'Empty Trolley?',
+        body: 'Items stay in My items.',
+        confirm: 'Empty',
+        danger: true,
+        run: () => emptyTrolley(),
+      });
       return;
     }
     if (action === 'layout') {

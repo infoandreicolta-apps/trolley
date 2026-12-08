@@ -1,0 +1,12 @@
+{
+  "name": "trolley",
+  "private": true,
+  "description": "Dev checks for the Trolley static site. The app itself has no build step.",
+  "scripts": {
+    "start": "python3 scripts/serve.py",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

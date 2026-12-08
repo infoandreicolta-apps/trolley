@@ -32,7 +32,6 @@
     formError: '',
     focus: '',
     toast: null,
-    openSwipe: null,
     catalogueView: 'list',
     updateReady: false,
   };
@@ -43,6 +42,9 @@
   let suppressClick = false;
   let gesture = null;
   let undoFn = null;
+  let basketPulseId = '';
+  const SWIPE_MAX = 108;
+  const SWIPE_THRESHOLD = 64;
   const urlCache = new Map();
 
   const IC = {
@@ -155,6 +157,7 @@
       thumbKey: item.thumbKey || null,
       imageCustom: !!item.imageCustom,
       imageSeedVersion: item.imageSeedVersion || 0,
+      inBasket: !!item.inBasket,
     };
   }
 
@@ -419,6 +422,7 @@
         thumbKey,
         imageCustom: false,
         imageSeedVersion: SEED_IMAGE_VERSION,
+        inBasket: false,
       });
       count += 1;
       onProgress(count, data.items.length);
@@ -604,6 +608,21 @@
       '</div>';
   }
 
+  function basketBadge() {
+    return '<span class="basket-badge"><span class="tick" aria-hidden="true">' + IC.check(11, 3.4) + '</span>In basket</span>';
+  }
+
+  function basketCounts() {
+    let inBasket = 0;
+    let buying = 0;
+    state.items.forEach((item) => {
+      if (!item.onList || item.crossed) return;
+      buying += 1;
+      if (item.inBasket) inBasket += 1;
+    });
+    return { inBasket, buying };
+  }
+
   function rowHtml(item) {
     const name = esc(item.name) + (item.size ? ' <span class="br">(' + esc(item.size) + ')</span>' : '');
     const src = thumbUrl(item);
@@ -611,16 +630,21 @@
       ? '<img src="' + esc(src) + '" alt="">'
       : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
     const line = money(item.pricePence * item.qty);
+    const inBasket = !!item.inBasket && !item.crossed;
     let right;
     if (item.crossed) {
       right = '<div class="total">' + line + '</div><span class="tag">Skipped</span>';
+    } else if (inBasket) {
+      right = '<div class="total">' + line + '</div>' + basketBadge() + stepperHtml(item, false);
     } else {
       right = '<div class="total">' + line + '</div>' + stepperHtml(item, false);
     }
-    const open = state.openSwipe === item.id ? ' open' : '';
-    return '<div class="swipe' + open + '" data-id="' + esc(item.id) + '">' +
-      '<button type="button" class="swipe-remove" data-action="remove-row" data-id="' + esc(item.id) + '" aria-label="Remove ' + esc(item.name) + ' from Trolley">Remove</button>' +
-      '<div class="swipe-front"><div class="row' + (item.crossed ? ' skipped' : '') + '" data-action="cross" data-id="' + esc(item.id) + '">' +
+    const tone = item.crossed ? ' skipped' : (inBasket ? ' basket' : '');
+    const pulse = basketPulseId === item.id ? ' pulse' : '';
+    const reveal = inBasket ? 'Undo' : 'In basket';
+    return '<div class="swipe" data-id="' + esc(item.id) + '">' +
+      '<div class="swipe-reveal" aria-hidden="true"><span class="tick">' + IC.check(14, 3.2) + '</span><span>' + reveal + '</span></div>' +
+      '<div class="swipe-front"><div class="row' + tone + pulse + '" data-action="cross" data-id="' + esc(item.id) + '">' +
       '<button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
       '<button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + name + '</div><div class="unit">' + money(item.pricePence) + '/ea</div></button>' +
       '<div class="right">' + right + '</div></div></div></div>';
@@ -631,10 +655,15 @@
     const emptyBtn = hasItems
       ? '<button type="button" class="empty-btn" data-action="empty-ask" aria-label="Empty Trolley">Empty</button>'
       : '';
-    return '<header class="head"><div>' +
+    const progress = basketCounts();
+    const progressLine = progress.buying
+      ? '<p class="progress" data-basket-progress>' + progress.inBasket + ' of ' + progress.buying + ' in basket</p>'
+      : '';
+    return '<header class="head shop"><div class="head-top"><div>' +
       '<button type="button" class="eyebrow" data-action="menu" aria-haspopup="dialog">' + esc(state.store + ' · ' + state.place) + '</button>' +
-      '<h1>Trolley</h1><p class="sub">Tap an item to cross it off</p></div>' +
-      '<div class="head-actions">' + emptyBtn + '</div></header>';
+      '<h1>Trolley</h1></div>' +
+      '<div class="head-actions">' + emptyBtn + '</div></div>' +
+      '<p class="sub">Tap to skip · swipe left when it’s in your basket</p>' + progressLine + '</header>';
   }
 
   function totalBarHtml() {
@@ -745,8 +774,7 @@
       : '<div class="dot"><i></i>' + money(item.pricePence) + '</div><div class="v muted">Charted as you shop again</div>';
     const buttons = item.onList
       ? '<div class="btns"><button type="button" class="btn o" data-action="cross" data-id="' + esc(item.id) + '">' + (item.crossed ? 'Restore' : 'Cross off this trip') + '</button>' +
-        '<div class="btn y">In trolley</div></div>' +
-        '<button type="button" class="btn remove" data-action="unlist" data-id="' + esc(item.id) + '">Remove from Trolley</button>'
+        '<div class="btn y">' + (item.inBasket && !item.crossed ? 'In basket' : 'In trolley') + '</div></div>'
       : '<div class="btns one"><button type="button" class="btn y" data-action="list-add" data-id="' + esc(item.id) + '">Add to Trolley</button></div>';
     return '<div class="detail"><div class="hero">' + (src ? '<img src="' + esc(src) + '" alt="">' : '') + '</div>' +
       '<button type="button" class="back" data-action="back" aria-label="Back">' + IC.back + '</button>' +
@@ -862,6 +890,7 @@
     const previousSel = previous && typeof previous.selectionStart === 'number' ? previous.selectionStart : null;
     app.className = 'mode-' + (state.view === 'detail' ? 'detail' : state.view);
     app.innerHTML = shellHtml();
+    basketPulseId = '';
     document.querySelectorAll('[data-scroll]').forEach((el) => {
       if (positions[el.dataset.scroll] != null) el.scrollTop = positions[el.dataset.scroll];
     });
@@ -976,6 +1005,7 @@
     item.onList = false;
     item.qty = 1;
     item.crossed = false;
+    item.inBasket = false;
     item.updatedAt = Date.now();
     dialog = null;
     render();
@@ -1001,7 +1031,19 @@
     const item = findItem(id);
     if (!item || !item.onList) return;
     item.crossed = !item.crossed;
+    if (item.crossed) item.inBasket = false;
     item.updatedAt = Date.now();
+    render();
+    await db.putItem(item);
+  }
+
+  async function toggleBasket(id) {
+    const item = findItem(id);
+    if (!item || !item.onList) return;
+    item.inBasket = !item.inBasket;
+    if (item.inBasket) item.crossed = false;
+    item.updatedAt = Date.now();
+    basketPulseId = id;
     render();
     await db.putItem(item);
   }
@@ -1009,9 +1051,10 @@
   async function addToList(id, quiet) {
     const item = findItem(id);
     if (!item || item.onList) return;
-    const previous = { onList: item.onList, crossed: item.crossed, qty: item.qty };
+    const previous = { onList: item.onList, crossed: item.crossed, qty: item.qty, inBasket: !!item.inBasket };
     item.onList = true;
     item.crossed = false;
+    item.inBasket = false;
     item.qty = 1;
     item.updatedAt = Date.now();
     if (quiet) {
@@ -1023,6 +1066,7 @@
     showToast(toastName(item) + ' added to Trolley', async () => {
       item.onList = previous.onList;
       item.crossed = previous.crossed;
+      item.inBasket = previous.inBasket;
       item.qty = previous.qty;
       await db.putItem(item);
       render();
@@ -1049,13 +1093,13 @@
     const changed = [];
     state.items.forEach((item) => {
       if (!item.onList) return;
-      snapshot.push({ id: item.id, crossed: item.crossed });
+      snapshot.push({ id: item.id, crossed: item.crossed, inBasket: !!item.inBasket });
       item.onList = false;
       item.crossed = false;
+      item.inBasket = false;
       item.updatedAt = Date.now();
       changed.push(item);
     });
-    state.openSwipe = null;
     dialog = null;
     state.sheet = null;
     if (!changed.length) {
@@ -1071,6 +1115,7 @@
         if (!item) return;
         item.onList = true;
         item.crossed = prev.crossed;
+        item.inBasket = !!prev.inBasket;
         item.updatedAt = Date.now();
         restored.push(item);
       });
@@ -1082,14 +1127,16 @@
   async function removeFromList(id) {
     const item = findItem(id);
     if (!item || !item.onList) return;
-    const previous = { crossed: item.crossed };
+    const previous = { crossed: item.crossed, inBasket: !!item.inBasket };
     item.onList = false;
     item.crossed = false;
+    item.inBasket = false;
     item.updatedAt = Date.now();
     await db.putItem(item);
     showToast(toastName(item) + ' removed from Trolley', async () => {
       item.onList = true;
       item.crossed = previous.crossed;
+      item.inBasket = previous.inBasket;
       await db.putItem(item);
       render();
     });
@@ -1152,6 +1199,7 @@
         brand: '',
         onList: true,
         crossed: false,
+        inBasket: false,
         order: now,
         createdAt: now,
         lastBoughtAt: null,
@@ -1229,8 +1277,9 @@
   async function resetTrip() {
     const changed = [];
     state.items.forEach((item) => {
-      if (item.onList && item.crossed) {
+      if (item.onList && (item.crossed || item.inBasket)) {
         item.crossed = false;
+        item.inBasket = false;
         item.updatedAt = Date.now();
         changed.push(item);
       }
@@ -1347,7 +1396,8 @@
         pricePence,
         qty: Math.min(99, Math.max(1, raw.qty || 1)),
         onList: !!raw.onList,
-        crossed: !!raw.crossed,
+        crossed: !!raw.crossed && !raw.inBasket,
+        inBasket: !!raw.inBasket,
         order: raw.order || 0,
         createdAt: raw.createdAt || Date.now(),
         updatedAt: raw.updatedAt || Date.now(),
@@ -1504,13 +1554,6 @@
     if (!el || !app.contains(el)) return;
     const action = el.dataset.action;
     const id = el.dataset.id;
-    if (state.openSwipe && action !== 'remove-row') {
-      const host = el.closest('.swipe');
-      const sameRow = host && host.dataset.id === state.openSwipe;
-      state.openSwipe = null;
-      document.querySelectorAll('.swipe.open').forEach((node) => node.classList.remove('open'));
-      if (sameRow) return;
-    }
     if (action === 'step') {
       event.preventDefault();
       changeQty(id, Number(el.dataset.dir));
@@ -1536,7 +1579,6 @@
       else {
         state.view = el.dataset.nav;
         state.detailId = null;
-        state.openSwipe = null;
         if (state.view !== 'items') state.search = '';
         render();
       }
@@ -1552,8 +1594,7 @@
       return;
     }
     if (action === 'list-add') { addToList(id, state.view === 'items'); return; }
-    if (action === 'unlist' || action === 'remove-row') {
-      state.openSwipe = null;
+    if (action === 'unlist') {
       removeFromList(id);
       return;
     }
@@ -1606,7 +1647,7 @@
     if (action === 'reset-ask') {
       ask({
         title: 'Reset this trip?',
-        body: 'Every crossed-off item goes back into the Trolley. Nothing is deleted.',
+        body: 'Skipped and in-basket marks are cleared. Nothing is deleted.',
         confirm: 'Reset trip',
         run: () => resetTrip(),
       });
@@ -1730,7 +1771,8 @@
       y: event.clientY,
       pointerId: event.pointerId,
       dragging: false,
-      lastX: state.openSwipe === host.dataset.id ? -92 : 0,
+      lastX: 0,
+      captured: false,
     };
   }
 
@@ -1739,21 +1781,26 @@
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
     if (!gesture.dragging) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       if (Math.abs(dy) > Math.abs(dx)) {
         gesture = null;
         return;
       }
       gesture.dragging = true;
+      const cap = document.querySelector('.swipe[data-id="' + CSS.escape(gesture.id) + '"] .swipe-front');
+      if (cap && !gesture.captured) {
+        try { cap.setPointerCapture(event.pointerId); gesture.captured = true; } catch (error) { /* synthetic pointers */ }
+      }
     }
     event.preventDefault();
-    const front = document.querySelector('.swipe[data-id="' + CSS.escape(gesture.id) + '"] .swipe-front');
+    const host = document.querySelector('.swipe[data-id="' + CSS.escape(gesture.id) + '"]');
+    const front = host && host.querySelector('.swipe-front');
     if (!front) return;
-    const base = state.openSwipe === gesture.id ? -92 : 0;
-    const x = Math.max(-92, Math.min(0, base + dx));
+    const x = Math.max(-SWIPE_MAX, Math.min(0, dx));
     gesture.lastX = x;
     front.style.transition = 'none';
     front.style.transform = 'translateX(' + x + 'px)';
+    host.classList.toggle('armed', x <= -SWIPE_THRESHOLD);
   }
 
   function onPointerUp(event) {
@@ -1762,16 +1809,18 @@
     gesture = null;
     if (!current.dragging) return;
     suppressClick = true;
-    window.setTimeout(() => { suppressClick = false; }, 80);
-    const open = current.lastX < -46;
-    state.openSwipe = open ? current.id : null;
-    document.querySelectorAll('.swipe').forEach((node) => {
-      const front = node.querySelector('.swipe-front');
-      if (!front) return;
+    window.setTimeout(() => { suppressClick = false; }, 220);
+    if (current.lastX <= -SWIPE_THRESHOLD) {
+      toggleBasket(current.id);
+      return;
+    }
+    const host = document.querySelector('.swipe[data-id="' + CSS.escape(current.id) + '"]');
+    const front = host && host.querySelector('.swipe-front');
+    if (front) {
       front.style.transition = '';
       front.style.transform = '';
-      node.classList.toggle('open', open && node.dataset.id === current.id);
-    });
+    }
+    if (host) host.classList.remove('armed');
   }
 
   app.addEventListener('click', onClick);

@@ -1,0 +1,1602 @@
+(() => {
+  'use strict';
+
+  const DEFAULT_CATEGORIES = [
+    { name: 'Fruit & Veg', color: '#2FA84F' },
+    { name: 'Dairy & Eggs', color: '#2E7BE0' },
+    { name: 'Tins & Jars', color: '#C4682F' },
+    { name: 'Condiments & Oils', color: '#B08A14' },
+    { name: 'Chilled & Deli', color: '#D0509A' },
+    { name: 'Meat & Fish', color: '#DF5650' },
+    { name: 'Snacks', color: '#8B58D4' },
+    { name: 'Household', color: '#1E9FAE' },
+  ];
+  const EXTRA_COLORS = ['#E07A3D', '#3D8B7A', '#C44B4B', '#5B6BC7', '#7A8B3D', '#C45B8A', '#3A7CA5', '#8A6A3D'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  const app = document.getElementById('app');
+  const state = {
+    ready: false,
+    view: 'list',
+    returnView: 'list',
+    detailId: null,
+    hideCrossed: false,
+    items: [],
+    categories: DEFAULT_CATEGORIES.slice(),
+    store: 'Lidl',
+    place: 'Cricklewood',
+    search: '',
+    itemsFilter: 'recent',
+    sheet: null,
+    addingCategory: false,
+    formError: '',
+    focus: '',
+    toast: null,
+    openSwipe: null,
+    catalogueView: 'grid',
+    updateReady: false,
+  };
+
+  let draft = null;
+  let dialog = null;
+  let toastTimer = 0;
+  let suppressClick = false;
+  let gesture = null;
+  let undoFn = null;
+  const urlCache = new Map();
+
+  const IC = {
+    eye: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 12S5.5 4.8 12 4.8 22.5 12 22.5 12 18.5 19.2 12 19.2 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.3"/></svg>',
+    eyeoff: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 5.1A10 10 0 0 1 12 4.8c6.5 0 10.5 7.2 10.5 7.2a17 17 0 0 1-3.2 4M6.1 6.9C3.2 8.7 1.5 12 1.5 12s4 7.2 10.5 7.2c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3.3 3.3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>',
+    plus(size, width) {
+      return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (width || 2.8) + '" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    },
+    minus(size, width) {
+      return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (width || 2.8) + '" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
+    },
+    check(size, width) {
+      return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (width || 3) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    },
+    list: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1" fill="currentColor"/><circle cx="3.6" cy="12" r="1" fill="currentColor"/><circle cx="3.6" cy="18" r="1" fill="currentColor"/></svg>',
+    grid: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2"/></svg>',
+    cam(size) {
+      return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H8l1.5-2h5L16 6h2.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg>';
+    },
+    img: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5L5 20"/></svg>',
+    search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+    back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  };
+
+  function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[ch]));
+  }
+
+  function money(pence) {
+    const negative = pence < 0;
+    const abs = Math.abs(pence);
+    return (negative ? '-£' : '£') + Math.trunc(abs / 100) + '.' + String(abs % 100).padStart(2, '0');
+  }
+
+  function poundsInput(pence) {
+    const abs = Math.abs(pence);
+    return Math.trunc(abs / 100) + '.' + String(abs % 100).padStart(2, '0');
+  }
+
+  function parsePounds(value) {
+    const text = String(value ?? '').trim().replace(/^£/, '').replace(/\s/g, '');
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(text)) return null;
+    const parts = text.split('.');
+    const whole = Number(parts[0]);
+    const fraction = Number(((parts[1] || '') + '00').slice(0, 2));
+    if (whole > 999) return null;
+    return whole * 100 + fraction;
+  }
+
+  function formatDay(ts) {
+    const date = new Date(ts);
+    return date.getDate() + ' ' + MONTHS[date.getMonth()];
+  }
+
+  function formatFull(ts) {
+    return formatDay(ts) + ' ' + new Date(ts).getFullYear();
+  }
+
+  function basePath() {
+    let path = location.pathname;
+    if (path.endsWith('/index.html')) path = path.slice(0, -'index.html'.length);
+    if (!path.endsWith('/')) path += '/';
+    return location.origin + path;
+  }
+
+  function asset(path) {
+    return new URL(path, basePath()).href;
+  }
+
+  function setUrl(key, blob) {
+    if (urlCache.has(key)) URL.revokeObjectURL(urlCache.get(key));
+    const url = URL.createObjectURL(blob);
+    urlCache.set(key, url);
+    return url;
+  }
+
+  function thumbUrl(item) {
+    return item && item.thumbKey ? (urlCache.get(item.thumbKey) || '') : '';
+  }
+
+  function imageUrl(item) {
+    return item && item.imageKey ? (urlCache.get(item.imageKey) || thumbUrl(item)) : thumbUrl(item);
+  }
+
+  function findItem(id) {
+    return state.items.find((item) => item.id === id) || null;
+  }
+
+  function serializeItem(item) {
+    return {
+      id: item.id,
+      name: item.name,
+      brand: item.brand || '',
+      size: item.size || '',
+      category: item.category,
+      pricePence: item.pricePence,
+      qty: item.qty,
+      onList: !!item.onList,
+      crossed: !!item.crossed,
+      order: item.order || 0,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+      lastBoughtAt: item.lastBoughtAt || null,
+      priceHistory: item.priceHistory || [],
+      sourceName: item.sourceName || '',
+      sourceSize: item.sourceSize || '',
+      imageKey: item.imageKey || null,
+      thumbKey: item.thumbKey || null,
+    };
+  }
+
+  function txDone(tx) {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('aborted'));
+    });
+  }
+
+  let databasePromise = null;
+  function openDb() {
+    if (!databasePromise) {
+      databasePromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open('trolley', 1);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('images')) db.createObjectStore('images', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+    return databasePromise;
+  }
+
+  const db = {
+    async putItem(item) {
+      const conn = await openDb();
+      const tx = conn.transaction('items', 'readwrite');
+      tx.objectStore('items').put(serializeItem(item));
+      await txDone(tx);
+    },
+    async putItems(items) {
+      if (!items.length) return;
+      const conn = await openDb();
+      const tx = conn.transaction('items', 'readwrite');
+      const store = tx.objectStore('items');
+      items.forEach((item) => store.put(serializeItem(item)));
+      await txDone(tx);
+    },
+    async allItems() {
+      const conn = await openDb();
+      return new Promise((resolve, reject) => {
+        const request = conn.transaction('items', 'readonly').objectStore('items').getAll();
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error);
+      });
+    },
+    async deleteItem(id) {
+      const conn = await openDb();
+      const tx = conn.transaction('items', 'readwrite');
+      tx.objectStore('items').delete(id);
+      await txDone(tx);
+    },
+    async putImage(id, blob) {
+      const buffer = await blob.arrayBuffer();
+      const type = blob.type || 'image/webp';
+      const conn = await openDb();
+      await new Promise((resolve, reject) => {
+        const tx = conn.transaction('images', 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onerror = (event) => {
+          if (event.preventDefault) event.preventDefault();
+          reject(tx.error || new Error('Could not store a photo'));
+        };
+        tx.onabort = () => reject(tx.error || new Error('Could not store a photo'));
+        tx.objectStore('images').put({ id, buffer, type });
+      });
+    },
+    async allImages() {
+      const conn = await openDb();
+      return new Promise((resolve, reject) => {
+        const request = conn.transaction('images', 'readonly').objectStore('images').getAll();
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error);
+      });
+    },
+    async deleteImage(id) {
+      if (!id) return;
+      const conn = await openDb();
+      const tx = conn.transaction('images', 'readwrite');
+      tx.objectStore('images').delete(id);
+      await txDone(tx);
+    },
+    async setMeta(key, value) {
+      const conn = await openDb();
+      const tx = conn.transaction('meta', 'readwrite');
+      tx.objectStore('meta').put({ key, value });
+      await txDone(tx);
+    },
+    async getMeta(key) {
+      const conn = await openDb();
+      return new Promise((resolve, reject) => {
+        const request = conn.transaction('meta', 'readonly').objectStore('meta').get(key);
+        request.onsuccess = () => resolve(request.result ? request.result.value : undefined);
+        request.onerror = () => reject(request.error);
+      });
+    },
+    async clearItemsAndImages() {
+      const conn = await openDb();
+      const tx = conn.transaction(['items', 'images'], 'readwrite');
+      tx.objectStore('items').clear();
+      tx.objectStore('images').clear();
+      await txDone(tx);
+    },
+  };
+
+  function colorFor(name) {
+    const used = new Set(state.categories.map((category) => category.color.toLowerCase()));
+    const free = EXTRA_COLORS.find((color) => !used.has(color.toLowerCase()));
+    if (free) return free;
+    let hash = 0;
+    for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    return 'hsl(' + (hash % 360) + ' 55% 48%)';
+  }
+
+  function ensureCategory(name) {
+    if (!name) return;
+    if (!state.categories.some((category) => category.name === name)) {
+      state.categories.push({ name, color: colorFor(name) });
+    }
+  }
+
+  function categoryColor(name) {
+    const category = state.categories.find((entry) => entry.name === name);
+    return category ? category.color : '#5A6988';
+  }
+
+  function imageRecordToBlob(row) {
+    if (!row) return null;
+    if (row.blob instanceof Blob) return row.blob;
+    if (row.buffer) return new Blob([row.buffer], { type: row.type || 'image/webp' });
+    return null;
+  }
+
+  async function hydrateImages(items) {
+    const images = await db.allImages();
+    const blobs = new Map();
+    images.forEach((row) => {
+      const blob = imageRecordToBlob(row);
+      if (blob) blobs.set(row.id, blob);
+    });
+    items.forEach((item) => {
+      if (item.imageKey && blobs.has(item.imageKey)) setUrl(item.imageKey, blobs.get(item.imageKey));
+      if (item.thumbKey && blobs.has(item.thumbKey)) setUrl(item.thumbKey, blobs.get(item.thumbKey));
+    });
+  }
+
+  async function loadState() {
+    state.items = await db.allItems();
+    state.categories = (await db.getMeta('categories')) || DEFAULT_CATEGORIES.map((category) => ({ ...category }));
+    state.hideCrossed = !!(await db.getMeta('hideCrossed'));
+    try {
+      const localEye = localStorage.getItem('trolley-hide');
+      if (localEye === '1' || localEye === '0') state.hideCrossed = localEye === '1';
+      const layout = localStorage.getItem('trolley-catalogue-view');
+      if (layout === 'list' || layout === 'grid') state.catalogueView = layout;
+    } catch (error) { /* storage off */ }
+    state.store = (await db.getMeta('store')) || 'Lidl';
+    state.place = (await db.getMeta('place')) || 'Cricklewood';
+    state.items.forEach((item) => ensureCategory(item.category));
+    urlCache.forEach((url) => URL.revokeObjectURL(url));
+    urlCache.clear();
+    await hydrateImages(state.items);
+  }
+
+  async function fetchBlob(url) {
+    let lastError = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Missing ' + url + ' (' + response.status + ')');
+        return await response.blob();
+      } catch (error) {
+        lastError = error;
+        await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+      }
+    }
+    throw lastError;
+  }
+
+  async function seedAll(onProgress) {
+    const response = await fetch(asset('seed/items.json'));
+    if (!response.ok) throw new Error('starter list missing');
+    const data = await response.json();
+    state.store = data.store || 'Lidl';
+    state.place = data.place || 'Cricklewood';
+    state.categories = (data.categories || DEFAULT_CATEGORIES).map((category) => ({ ...category }));
+    let count = 0;
+    for (const raw of data.items) {
+      const imageBlob = await fetchBlob(asset('seed/' + raw.image));
+      const thumbBlob = await fetchBlob(asset('seed/' + raw.thumb));
+      const imageKey = raw.id + ':image';
+      const thumbKey = raw.id + ':thumb';
+      await db.putImage(imageKey, imageBlob);
+      await db.putImage(thumbKey, thumbBlob);
+      const at = Date.parse(raw.lastBoughtAt) || Date.now();
+      await db.putItem({
+        id: raw.id,
+        name: raw.name,
+        brand: raw.brand || '',
+        size: raw.size || '',
+        category: raw.category,
+        pricePence: raw.pricePence,
+        qty: raw.qty,
+        onList: !!raw.onList,
+        crossed: !!raw.crossed,
+        order: raw.order,
+        createdAt: at,
+        updatedAt: at,
+        lastBoughtAt: at,
+        priceHistory: [{ pence: raw.pricePence, at }],
+        sourceName: raw.sourceName || '',
+        sourceSize: raw.sourceSize || '',
+        imageKey,
+        thumbKey,
+      });
+      count += 1;
+      onProgress(count, data.items.length);
+    }
+    await db.setMeta('categories', state.categories);
+    await db.setMeta('store', state.store);
+    await db.setMeta('place', state.place);
+    await db.setMeta('hideCrossed', false);
+    await db.setMeta('seeded', 1);
+    rememberEye(false);
+  }
+
+  function renderBoot(message) {
+    app.className = 'mode-boot';
+    app.innerHTML = '<div class="boot"><div class="word">Trolley</div><p>' + esc(message) + '</p></div>';
+  }
+
+  function renderBootError(detail) {
+    app.className = 'mode-boot';
+    const useful = detail && detail !== 'null' && detail !== 'undefined';
+    const extra = useful ? '<p>' + esc(detail) + '</p>' : '';
+    app.innerHTML = '<div class="boot"><div class="word">Trolley</div><p>Couldn’t set up Trolley. Open this page once while you’re online, then it works with no connection.</p>' + extra + '<button class="cta" data-action="reload">Try again</button></div>';
+  }
+
+  function totals() {
+    let buy = 0;
+    let count = 0;
+    let skipped = 0;
+    let skippedCount = 0;
+    state.items.forEach((item) => {
+      if (!item.onList) return;
+      const line = item.pricePence * item.qty;
+      if (item.crossed) {
+        skipped += line;
+        skippedCount += 1;
+      } else {
+        buy += line;
+        count += 1;
+      }
+    });
+    return { buy, count, skipped, skippedCount };
+  }
+
+  function listGroups() {
+    const visible = state.items
+      .filter((item) => item.onList && !(state.hideCrossed && item.crossed))
+      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+    const buckets = new Map();
+    visible.forEach((item) => {
+      if (!buckets.has(item.category)) buckets.set(item.category, []);
+      buckets.get(item.category).push(item);
+    });
+    const order = state.categories.map((category) => category.name);
+    return [...buckets.keys()].sort((a, b) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+    }).map((name) => {
+      const items = buckets.get(name);
+      const subtotal = items.reduce((sum, item) => sum + (item.crossed ? 0 : item.pricePence * item.qty), 0);
+      return { name, items, subtotal };
+    });
+  }
+
+  function catalogueItems() {
+    let items = state.items.slice();
+    if (state.itemsFilter === 'recent') {
+      const now = Date.now();
+      const recent = items.filter((item) => now - (item.lastBoughtAt || item.createdAt || 0) < 30 * 86400000);
+      if (recent.length) items = recent;
+    }
+    const query = state.search.trim().toLowerCase();
+    if (query) {
+      items = items.filter((item) => (
+        item.name + ' ' + (item.brand || '') + ' ' + (item.size || '') + ' ' + item.category
+      ).toLowerCase().includes(query));
+    }
+    items.sort((a, b) => {
+      if (a.onList !== b.onList) return a.onList ? 1 : -1;
+      return a.order - b.order || a.name.localeCompare(b.name);
+    });
+    return items;
+  }
+
+  function sectionsFor(items) {
+    const query = state.search.trim();
+    const sum = (rows) => rows.reduce((total, item) => total + item.pricePence * item.qty, 0);
+    if (query) return [{ title: 'Results', total: sum(items), items }];
+    const groups = new Map();
+    items.forEach((item) => {
+      const ts = item.lastBoughtAt || item.createdAt || Date.now();
+      const key = new Date(ts).toDateString();
+      if (!groups.has(key)) groups.set(key, { ts, bought: !!item.lastBoughtAt, items: [] });
+      groups.get(key).items.push(item);
+    });
+    return [...groups.values()].sort((a, b) => b.ts - a.ts).map((group) => ({
+      title: (group.bought ? 'Bought ' : 'Added ') + formatDay(group.ts) + ' · ' + state.store,
+      total: sum(group.items),
+      items: group.items,
+    }));
+  }
+
+  function toastName(item) {
+    if (item.brand && item.name.toLowerCase().startsWith(item.brand.toLowerCase())) {
+      const rest = item.name.slice(item.brand.length).trim();
+      if (rest) return rest;
+    }
+    return item.name;
+  }
+
+  function metaLine(item) {
+    const parts = [];
+    if (item.size) parts.push(item.size);
+    const brandInName = item.brand && item.name.toLowerCase().includes(item.brand.toLowerCase());
+    parts.push(!item.brand || brandInName ? state.store : item.brand);
+    return parts.join(' · ');
+  }
+
+  function stepperHtml(item, large) {
+    const cls = large ? 'bigstep' : 'stepper';
+    const size = large ? 18 : 15;
+    return '<div class="' + cls + '">' +
+      '<button type="button" class="b m" data-action="step" data-id="' + esc(item.id) + '" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(size) + '</button>' +
+      '<span class="q">' + item.qty + '</span>' +
+      '<button type="button" class="b p" data-action="step" data-id="' + esc(item.id) + '" data-dir="1" aria-label="Increase quantity">' + IC.plus(size) + '</button>' +
+      '</div>';
+  }
+
+  function draftStepper() {
+    return '<div class="stepper">' +
+      '<button type="button" class="b m" data-action="draft-step" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(16) + '</button>' +
+      '<b class="q">' + draft.qty + '</b>' +
+      '<button type="button" class="b p" data-action="draft-step" data-dir="1" aria-label="Increase quantity">' + IC.plus(16) + '</button>' +
+      '</div>';
+  }
+
+  function rowHtml(item) {
+    const name = esc(item.name) + (item.size ? ' <span class="br">(' + esc(item.size) + ')</span>' : '');
+    const src = thumbUrl(item);
+    const photo = src
+      ? '<img src="' + esc(src) + '" alt="">'
+      : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
+    const line = money(item.pricePence * item.qty);
+    let right;
+    if (state.hideCrossed) {
+      right = '<div class="total">' + line + '</div>' +
+        (item.qty > 1 ? '<span class="qty-chip">x ' + item.qty + '</span>' : '<span class="qty-spacer"></span>');
+    } else if (item.crossed) {
+      right = '<div class="total">' + line + '</div><span class="tag">Skipped</span>';
+    } else {
+      right = '<div class="total">' + line + '</div>' + stepperHtml(item, false);
+    }
+    const open = state.openSwipe === item.id ? ' open' : '';
+    return '<div class="swipe' + open + '" data-id="' + esc(item.id) + '">' +
+      '<button type="button" class="swipe-remove" data-action="remove-row" data-id="' + esc(item.id) + '" aria-label="Remove ' + esc(item.name) + ' from Trolley">Remove</button>' +
+      '<div class="swipe-front"><div class="row' + (item.crossed ? ' skipped' : '') + (state.hideCrossed ? ' shop' : '') + '" data-action="cross" data-id="' + esc(item.id) + '">' +
+      '<button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
+      '<button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + name + '</div><div class="unit">' + money(item.pricePence) + '/ea</div></button>' +
+      '<div class="right">' + right + '</div></div></div></div>';
+  }
+
+  function headHtml() {
+    const figures = totals();
+    const eyebrow = state.hideCrossed ? 'In the shop' : state.store + ' · ' + state.place;
+    const title = state.hideCrossed ? 'Still to buy' : 'Trolley';
+    const sub = state.hideCrossed
+      ? figures.count + (figures.count === 1 ? ' item' : ' items') + ' · crossed-off items hidden'
+      : 'Tap an item to cross it off';
+    const eyeLabel = state.hideCrossed ? 'Show crossed-off items' : 'Hide crossed-off items';
+    return '<header class="head"><div>' +
+      '<button type="button" class="eyebrow" data-action="menu" aria-haspopup="dialog">' + esc(eyebrow) + '</button>' +
+      '<h1>' + title + '</h1><p class="sub">' + esc(sub) + '</p></div>' +
+      '<button type="button" class="hbtn' + (state.hideCrossed ? ' on' : '') + '" data-action="eye" aria-pressed="' + (state.hideCrossed ? 'true' : 'false') + '" aria-label="' + eyeLabel + '">' +
+      (state.hideCrossed ? IC.eyeoff : IC.eye) + '</button></header>';
+  }
+
+  function totalBarHtml() {
+    const figures = totals();
+    const noun = figures.count === 1 ? 'item' : 'items';
+    return '<div class="tbar" aria-live="polite"><div><div class="lab">To buy</div>' +
+      '<div class="big" data-total="buy">' + money(figures.buy) + '<small>(' + figures.count + ' ' + noun + ')</small></div></div>' +
+      '<div class="sk"><div class="l">Skipped (' + figures.skippedCount + ')</div>' +
+      '<div class="v" data-total="skipped">' + money(figures.skipped) + '</div></div></div>';
+  }
+
+  function navHtml(active) {
+    const tab = (id, icon, label) => '<button type="button" class="t' + (active === id ? ' on' : '') + '" data-action="nav" data-nav="' + id + '"' +
+      (active === id ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>';
+    return '<nav class="nav">' + tab('items', IC.grid, 'My items') + tab('list', IC.list, 'Trolley') + tab('add', IC.plus(26, 2.4), 'Add item') + '</nav>';
+  }
+
+  function toolsHtml() {
+    return '<div class="tools"><button type="button" data-action="menu">Reset, backup, restore</button></div>';
+  }
+
+  function listHtml() {
+    const groups = listGroups();
+    let body = '';
+    if (!groups.length) {
+      body = state.hideCrossed
+        ? '<div class="empty"><p>Everything in the Trolley is crossed off.</p><button type="button" data-action="eye">Show crossed-off items</button></div>'
+        : '<div class="empty"><p>Nothing in the Trolley yet.</p><button type="button" data-action="nav" data-nav="items">Add from My items</button></div>';
+    } else {
+      body = groups.map((group) => (
+        '<div class="catwrap"><div class="cat" data-cat="' + esc(group.name) + '" style="background:' + esc(categoryColor(group.name)) + '"><span>' + esc(group.name) + '</span><span class="sub">' + money(group.subtotal) + '</span></div><div class="rows">' +
+        group.items.map(rowHtml).join('') + '</div></div>'
+      )).join('');
+    }
+    return headHtml() + '<div class="scroll" data-scroll="main"><div style="padding-top:4px">' + body + '</div>' + toolsHtml() + '</div>' +
+      '<div class="bottom">' + totalBarHtml() + navHtml('list') + '</div>';
+  }
+
+  function trolleyControl(item) {
+    return item.onList
+      ? '<button type="button" class="onlist" data-action="unlist" data-id="' + esc(item.id) + '" aria-label="Remove ' + esc(item.name) + ' from Trolley">' + IC.check(13, 3.4) + ' In trolley</button>'
+      : '<button type="button" class="addb" data-action="list-add" data-id="' + esc(item.id) + '" aria-label="Add ' + esc(item.name) + ' to Trolley">' + IC.plus(20, 3) + '</button>';
+  }
+
+  function cardHtml(item) {
+    const src = thumbUrl(item);
+    const photo = src ? '<img src="' + esc(src) + '" alt="">' : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
+    return '<article class="card"><button type="button" class="im" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
+      '<button type="button" class="nwrap" data-action="open" data-id="' + esc(item.id) + '"><div class="n">' + esc(item.name) + '</div></button>' +
+      '<div class="s">' + (item.size ? esc(item.size) : '') + '</div>' +
+      '<div class="pr"><span class="v">' + money(item.pricePence) + '</span>' + trolleyControl(item) + '</div></article>';
+  }
+
+  function miniHtml(item) {
+    const src = thumbUrl(item);
+    const photo = src ? '<img src="' + esc(src) + '" alt="">' : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
+    return '<div class="mini"><button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
+      '<button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + esc(item.name) + '</div>' +
+      (item.size ? '<div class="unit">' + esc(item.size) + '</div>' : '') + '</button>' +
+      '<div class="end"><span class="price">' + money(item.pricePence) + '</span>' + trolleyControl(item) + '</div></div>';
+  }
+
+  function itemsHtml() {
+    const items = catalogueItems();
+    const sections = sectionsFor(items);
+    const listMode = state.catalogueView === 'list';
+    const chips = [
+      ['recent', 'Recent'],
+      ['all', 'All items'],
+    ].map(([id, label]) => '<button type="button" class="chip' + (state.itemsFilter === id ? ' on' : '') + '" data-action="filter" data-filter="' + id + '">' + label + '</button>').join('');
+    const body = items.length
+      ? sections.map((section) => '<div class="sect"><span class="h">' + esc(section.title) + '</span><span class="s">' + money(section.total) + '</span></div>' +
+        (listMode
+          ? '<div class="ilist">' + section.items.map(miniHtml).join('') + '</div>'
+          : '<div class="grid">' + section.items.map(cardHtml).join('') + '</div>')).join('')
+      : '<div class="empty"><p>' + (state.search.trim() ? 'No items match.' : 'No items yet.') + '</p></div>';
+    return '<header class="head"><div><div class="eyebrow">Everything I buy</div><h1>My items</h1></div>' +
+      '<div class="head-actions"><div class="viewtog" role="group" aria-label="Item layout">' +
+      '<button type="button" class="hbtn sm' + (listMode ? '' : ' on') + '" data-action="layout" data-layout="grid" aria-pressed="' + (listMode ? 'false' : 'true') + '" aria-label="Grid view">' + IC.grid + '</button>' +
+      '<button type="button" class="hbtn sm' + (listMode ? ' on' : '') + '" data-action="layout" data-layout="list" aria-pressed="' + (listMode ? 'true' : 'false') + '" aria-label="List view">' + IC.list + '</button>' +
+      '</div><button type="button" class="hbtn on" data-action="add" aria-label="Add item">' + IC.plus(24, 2.8) + '</button></div></header>' +
+      '<div class="scroll" data-scroll="main"><div class="search">' + IC.search +
+      '<input id="search" type="search" placeholder="Search my items" value="' + esc(state.search) + '" autocomplete="off" enterkeyhint="search" aria-label="Search my items"></div>' +
+      '<div class="chips">' + chips + '</div>' + body + toolsHtml() + '</div>' +
+      '<div class="bottom">' + navHtml('items') + '</div>';
+  }
+
+  function sparkline(history) {
+    const values = history.map((point) => point.pence);
+    const min = Math.min.apply(null, values);
+    const max = Math.max.apply(null, values);
+    const width = 120;
+    const height = 28;
+    const points = values.map((value, index) => {
+      const x = values.length === 1 ? 0 : (index / (values.length - 1)) * width;
+      const y = max === min ? height / 2 : height - ((value - min) / (max - min)) * (height - 4) - 2;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    return '<svg class="spark" viewBox="0 0 ' + width + ' ' + height + '" width="' + width + '" height="' + height + '" aria-hidden="true"><polyline points="' + points + '" fill="none" stroke="#FFC93C" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  }
+
+  function detailHtml() {
+    const item = findItem(state.detailId);
+    if (!item) {
+      return '<div class="detail"><div class="empty"><p>That item is gone.</p><button type="button" data-action="back">Back</button></div></div>';
+    }
+    const src = imageUrl(item);
+    const line = item.pricePence * item.qty;
+    const history = item.priceHistory || [];
+    const tracker = history.length > 1
+      ? '<div class="dot"><i></i>' + money(item.pricePence) + '</div>' + sparkline(history) + '<div class="v muted">Was ' + money(history[0].pence) + '</div>'
+      : '<div class="dot"><i></i>' + money(item.pricePence) + '</div><div class="v muted">Charted as you shop again</div>';
+    const last = item.lastBoughtAt
+      ? '<div class="lastb"><span>Last bought</span><b>' + formatFull(item.lastBoughtAt) + '</b><span>·</span><b>' + money((history[0] && history[0].pence) || item.pricePence) + '</b></div>'
+      : '';
+    const buttons = item.onList
+      ? '<div class="btns"><button type="button" class="btn o" data-action="cross" data-id="' + esc(item.id) + '">' + (item.crossed ? 'Restore' : 'Cross off this trip') + '</button>' +
+        '<div class="btn y">In trolley</div></div>' +
+        '<button type="button" class="btn remove" data-action="unlist" data-id="' + esc(item.id) + '">Remove from Trolley</button>'
+      : '<div class="btns one"><button type="button" class="btn y" data-action="list-add" data-id="' + esc(item.id) + '">Add to Trolley</button></div>';
+    return '<div class="detail"><div class="hero">' + (src ? '<img src="' + esc(src) + '" alt="">' : '') + '</div>' +
+      '<button type="button" class="back" data-action="back" aria-label="Back">' + IC.back + '</button>' +
+      '<button type="button" class="editb" data-action="edit" data-id="' + esc(item.id) + '">Edit</button>' +
+      '<div class="dsheet" data-scroll="detail"><h2>' + esc(item.name) + '</h2><div class="meta">' + esc(metaLine(item)) + '</div>' +
+      '<span class="catpill" style="background:' + esc(categoryColor(item.category)) + '">' + esc(item.category) + '</span>' +
+      '<div class="prow"><div><div class="l">Price each</div><div class="v">' + money(item.pricePence) + '</div></div>' +
+      stepperHtml(item, true) +
+      '<div style="text-align:right"><div class="l">Line total</div><div class="v" data-total="line">' + money(line) + '</div></div></div>' +
+      last + buttons +
+      '<div class="info2"><div class="ibox"><div class="l">Price tracker</div>' + tracker + '</div>' +
+      '<div class="ibox"><div class="l">Healthiness</div><div class="v muted">Nutrition score coming soon</div></div></div></div></div>';
+  }
+
+  function editSheetHtml() {
+    const isNew = !draft.id;
+    const pence = parsePounds(draft.price);
+    const line = pence == null ? null : pence * draft.qty;
+    const cta = isNew ? ('Add to Trolley' + (line == null ? '' : ' · ' + money(line))) : 'Save';
+    const preview = draft.previewUrl
+      ? '<div class="pbox has"><img src="' + esc(draft.previewUrl) + '" alt=""></div>'
+      : '<div class="pbox">' + IC.cam(34) + '<span>Add photo</span></div>';
+    const cats = state.categories.map((category) => {
+      const on = category.name === draft.category ? ' on' : '';
+      return '<button type="button" class="cc' + on + '" data-action="cat" data-cat="' + esc(category.name) + '"><i style="background:' + esc(category.color) + '"></i>' + esc(category.name) + '</button>';
+    }).join('');
+    const adder = state.addingCategory
+      ? '<div class="newcat"><input id="f-newcat" class="inp" placeholder="New category" maxlength="24" aria-label="New category name"><button type="button" class="cc on" data-action="commit-cat">Add</button></div>'
+      : '<button type="button" class="cc add" data-action="add-cat">+ Category</button>';
+    const error = state.formError ? '<p class="err" role="alert">' + esc(state.formError) + '</p>' : '';
+    return '<form class="sheet" id="edit-form" role="dialog" aria-label="' + (isNew ? 'New item' : 'Edit item') + '" autocomplete="off">' +
+      '<div class="grab"></div><div class="sh"><button type="button" class="c" data-action="close-sheet">Cancel</button>' +
+      '<span class="t">' + (isNew ? 'New item' : 'Edit item') + '</span><button type="submit" class="a">' + (isNew ? 'Add' : 'Save') + '</button></div>' +
+      '<div class="sheet-body" data-scroll="sheet"><div class="photo">' + preview +
+      '<div class="pbtns"><label class="pbtn">' + IC.cam(20) + ' Take photo<input id="photo-camera" type="file" accept="image/*" capture="environment" hidden></label>' +
+      '<label class="pbtn">' + IC.img + ' Choose from library<input id="photo-library" type="file" accept="image/*" hidden></label>' +
+      '<p class="pnote">Centred and cropped to a square on this phone. Nothing is uploaded.</p></div></div>' +
+      '<label class="field"><span>Name</span><input id="f-name" class="inp" maxlength="80" value="' + esc(draft.name) + '" placeholder="Greek style yoghurt"></label>' +
+      '<label class="field"><span>Size</span><input id="f-size" class="inp" maxlength="40" value="' + esc(draft.size) + '" placeholder="500g"></label>' +
+      '<div class="two"><label class="field"><span>Price each</span><div class="inp money"><span class="gbp">£</span><input id="f-price" inputmode="decimal" value="' + esc(draft.price) + '" placeholder="1.35" aria-label="Price each"></div></label>' +
+      '<div class="field"><span>Quantity</span><div class="inp qtybox">' + draftStepper() + '</div></div></div>' +
+      error +
+      '<div class="field"><span>Category</span><div class="cats">' + cats + adder + '</div></div>' +
+      '<button type="submit" class="cta">' + esc(cta) + '</button>' +
+      (isNew ? '' : '<button type="button" class="delete" data-action="delete-ask" data-id="' + esc(draft.id) + '">Delete item</button>') +
+      '</div></form>';
+  }
+
+  function menuHtml() {
+    return '<div class="sheet menu" role="dialog" aria-label="Trip"><div class="grab"></div>' +
+      '<div class="sh"><span class="t">Trip</span><button type="button" class="c" data-action="close-sheet">Close</button></div>' +
+      '<button type="button" class="menuitem" data-action="reset-ask">Reset trip</button>' +
+      '<p class="menunote">Un-cross everything. Quantities stay as they are.</p>' +
+      '<button type="button" class="menuitem" data-action="export">Export backup</button>' +
+      '<button type="button" class="menuitem" data-action="import">Import backup</button>' +
+      '<p class="menunote">One JSON file with your items and photos. Nothing is uploaded.</p>' +
+      '<button type="button" class="menuitem danger" data-action="starter-ask">Restore starter trolley</button>' +
+      '<p class="menunote">Replaces this phone with the original Lidl trolley.</p>' +
+      '<input id="import-file" type="file" accept="application/json,.json" hidden></div>';
+  }
+
+  function dialogHtml() {
+    return '<div class="confirm" role="alertdialog" aria-modal="true"><h3>' + esc(dialog.title) + '</h3><p>' + esc(dialog.body) + '</p>' +
+      '<div class="confirm-actions"><button type="button" class="btn o" data-action="dialog-cancel">Cancel</button>' +
+      '<button type="button" class="btn ' + (dialog.danger ? 'danger' : 'y') + '" data-action="dialog-ok">' + esc(dialog.confirm) + '</button></div></div>';
+  }
+
+  function toastHtml() {
+    return '<div class="toast" role="status"><span class="ck">' + IC.check(15, 3.4) + '</span><span>' + esc(state.toast.message) + '</span>' +
+      (state.toast.undo ? '<button type="button" class="u" data-action="undo">Undo</button>' : '') + '</div>';
+  }
+
+  function shellHtml() {
+    let html = state.view === 'detail' ? detailHtml() : (state.view === 'items' ? itemsHtml() : listHtml());
+    if (state.sheet || dialog) html += '<button type="button" class="dim" data-action="dim" aria-label="Close"></button>';
+    if (state.sheet === 'edit') html += editSheetHtml();
+    if (state.sheet === 'menu') html += menuHtml();
+    if (dialog) html += dialogHtml();
+    if (state.toast && !dialog) html += toastHtml();
+    if (state.updateReady) {
+      html += '<div class="update" role="status"><span>Updated</span><button type="button" data-action="reload">Reload</button></div>';
+    }
+    return html;
+  }
+
+  function readDraftFromDom() {
+    if (!draft) return;
+    const name = document.getElementById('f-name');
+    if (!name) return;
+    draft.name = name.value;
+    const size = document.getElementById('f-size');
+    const price = document.getElementById('f-price');
+    if (size) draft.size = size.value;
+    if (price) draft.price = price.value;
+  }
+
+  function render() {
+    if (!state.ready) return;
+    if (state.sheet === 'edit') readDraftFromDom();
+    const positions = {};
+    document.querySelectorAll('[data-scroll]').forEach((el) => { positions[el.dataset.scroll] = el.scrollTop; });
+    const previous = document.activeElement;
+    const previousId = previous && previous.id;
+    const previousSel = previous && typeof previous.selectionStart === 'number' ? previous.selectionStart : null;
+    app.className = 'mode-' + (state.view === 'detail' ? 'detail' : state.view);
+    app.innerHTML = shellHtml();
+    document.querySelectorAll('[data-scroll]').forEach((el) => {
+      if (positions[el.dataset.scroll] != null) el.scrollTop = positions[el.dataset.scroll];
+    });
+    if (state.focus) {
+      const target = document.getElementById(state.focus);
+      if (target) target.focus({ preventScroll: true });
+      state.focus = '';
+    } else if (previousId) {
+      const target = document.getElementById(previousId);
+      if (target) {
+        target.focus({ preventScroll: true });
+        if (previousSel != null && target.setSelectionRange) {
+          try { target.setSelectionRange(previousSel, previousSel); } catch (error) { /* ignore */ }
+        }
+      }
+    }
+  }
+
+  function showToast(message, undo) {
+    state.toast = { message, undo: !!undo };
+    undoFn = undo || null;
+    render();
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      state.toast = null;
+      undoFn = null;
+      render();
+    }, 3400);
+  }
+
+  function ask(options) {
+    dialog = options;
+    render();
+  }
+
+  function releaseDraft() {
+    if (draft && draft.ownedPreview && draft.previewUrl) URL.revokeObjectURL(draft.previewUrl);
+    draft = null;
+  }
+
+  function closeSheet() {
+    releaseDraft();
+    state.sheet = null;
+    state.addingCategory = false;
+    state.formError = '';
+    render();
+  }
+
+  function openEdit(item) {
+    releaseDraft();
+    state.formError = '';
+    state.addingCategory = false;
+    if (item) {
+      draft = {
+        id: item.id,
+        name: item.name,
+        size: item.size || '',
+        price: poundsInput(item.pricePence),
+        qty: item.qty,
+        category: item.category,
+        previewUrl: imageUrl(item),
+        ownedPreview: false,
+        newImage: null,
+        newThumb: null,
+      };
+    } else {
+      draft = {
+        id: null,
+        name: '',
+        size: '',
+        price: '',
+        qty: 1,
+        category: state.categories[0] ? state.categories[0].name : 'Fruit & Veg',
+        previewUrl: '',
+        ownedPreview: false,
+        newImage: null,
+        newThumb: null,
+      };
+      state.focus = 'f-name';
+    }
+    state.sheet = 'edit';
+    render();
+  }
+
+  function slug(name) {
+    let base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    if (!base) base = 'item';
+    const ids = new Set(state.items.map((item) => item.id));
+    let id = base;
+    let n = 2;
+    while (ids.has(id)) {
+      id = base + '-' + n;
+      n += 1;
+    }
+    return id;
+  }
+
+  async function changeQty(id, direction) {
+    const item = findItem(id);
+    if (!item) return;
+    const next = Math.min(99, Math.max(1, item.qty + direction));
+    if (next === item.qty) return;
+    item.qty = next;
+    item.updatedAt = Date.now();
+    render();
+    await db.putItem(item);
+  }
+
+  async function toggleCross(id) {
+    const item = findItem(id);
+    if (!item || !item.onList) return;
+    item.crossed = !item.crossed;
+    item.updatedAt = Date.now();
+    render();
+    await db.putItem(item);
+  }
+
+  async function addToList(id) {
+    const item = findItem(id);
+    if (!item || item.onList) return;
+    const previous = { onList: item.onList, crossed: item.crossed, qty: item.qty };
+    item.onList = true;
+    item.crossed = false;
+    if (!item.qty) item.qty = 1;
+    item.updatedAt = Date.now();
+    await db.putItem(item);
+    showToast(toastName(item) + ' added to Trolley', async () => {
+      item.onList = previous.onList;
+      item.crossed = previous.crossed;
+      item.qty = previous.qty;
+      await db.putItem(item);
+      render();
+    });
+  }
+
+  async function removeFromList(id) {
+    const item = findItem(id);
+    if (!item || !item.onList) return;
+    const previous = { crossed: item.crossed };
+    item.onList = false;
+    item.crossed = false;
+    item.updatedAt = Date.now();
+    await db.putItem(item);
+    showToast(toastName(item) + ' removed from Trolley', async () => {
+      item.onList = true;
+      item.crossed = previous.crossed;
+      await db.putItem(item);
+      render();
+    });
+  }
+
+  function rememberEye(value) {
+    try { localStorage.setItem('trolley-hide', value ? '1' : '0'); } catch (error) { /* storage off */ }
+  }
+
+  async function toggleEye() {
+    state.hideCrossed = !state.hideCrossed;
+    rememberEye(state.hideCrossed);
+    render();
+    await db.setMeta('hideCrossed', state.hideCrossed);
+  }
+
+  function openDetail(id) {
+    if (state.view !== 'detail') state.returnView = state.view;
+    state.detailId = id;
+    state.view = 'detail';
+    state.sheet = null;
+    releaseDraft();
+    render();
+  }
+
+  function closeDetail() {
+    state.view = state.returnView || 'list';
+    state.detailId = null;
+    render();
+  }
+
+  async function saveItem() {
+    readDraftFromDom();
+    const name = draft.name.trim();
+    const pence = parsePounds(draft.price);
+    if (!name) {
+      state.formError = 'Add a name.';
+      render();
+      return;
+    }
+    if (pence == null) {
+      state.formError = 'Enter a price like 1.35.';
+      render();
+      return;
+    }
+    if (!draft.category) {
+      state.formError = 'Choose a category.';
+      render();
+      return;
+    }
+    const now = Date.now();
+    let item = draft.id ? findItem(draft.id) : null;
+    const isNew = !item;
+    if (!isNew && item.pricePence !== pence) {
+      item.priceHistory = (item.priceHistory || []).concat([{ pence, at: now }]);
+    }
+    if (isNew) {
+      item = {
+        id: slug(name),
+        brand: '',
+        onList: true,
+        crossed: false,
+        order: now,
+        createdAt: now,
+        lastBoughtAt: null,
+        priceHistory: [{ pence, at: now }],
+        sourceName: '',
+        sourceSize: '',
+        imageKey: null,
+        thumbKey: null,
+      };
+    }
+    try {
+      if (draft.newImage) {
+        const imageKey = item.id + ':image';
+        const thumbKey = item.id + ':thumb';
+        await db.putImage(imageKey, draft.newImage);
+        await db.putImage(thumbKey, draft.newThumb);
+        item.imageKey = imageKey;
+        item.thumbKey = thumbKey;
+        setUrl(imageKey, draft.newImage);
+        setUrl(thumbKey, draft.newThumb);
+        draft.ownedPreview = false;
+      }
+      item.name = name;
+      item.size = draft.size.trim();
+      item.category = draft.category;
+      item.pricePence = pence;
+      item.qty = draft.qty;
+      item.updatedAt = now;
+      ensureCategory(item.category);
+      await db.putItem(item);
+      await db.setMeta('categories', state.categories);
+    } catch (error) {
+      console.error(error);
+      state.formError = 'Couldn’t save that item.';
+      render();
+      return;
+    }
+    if (isNew) state.items.push(item);
+    releaseDraft();
+    state.sheet = null;
+    state.formError = '';
+    state.addingCategory = false;
+    if (isNew) {
+      state.view = 'list';
+      state.detailId = null;
+      state.hideCrossed = false;
+      showToast(name + ' added to Trolley');
+    } else {
+      render();
+    }
+  }
+
+  async function deleteItem(id) {
+    const item = findItem(id);
+    state.items = state.items.filter((entry) => entry.id !== id);
+    await db.deleteItem(id);
+    if (item) {
+      await db.deleteImage(item.imageKey);
+      await db.deleteImage(item.thumbKey);
+      if (item.imageKey) urlCache.delete(item.imageKey);
+      if (item.thumbKey) urlCache.delete(item.thumbKey);
+    }
+    releaseDraft();
+    state.sheet = null;
+    dialog = null;
+    if (state.detailId === id) {
+      state.detailId = null;
+      state.view = state.returnView || 'list';
+    }
+    render();
+  }
+
+  async function resetTrip() {
+    const changed = [];
+    state.items.forEach((item) => {
+      if (item.onList && item.crossed) {
+        item.crossed = false;
+        item.updatedAt = Date.now();
+        changed.push(item);
+      }
+    });
+    dialog = null;
+    state.sheet = null;
+    await db.putItems(changed);
+    showToast('Trip reset');
+  }
+
+  async function restoreStarter() {
+    dialog = null;
+    state.sheet = null;
+    state.ready = false;
+    renderBoot('Restoring the starter trolley…');
+    urlCache.forEach((url) => URL.revokeObjectURL(url));
+    urlCache.clear();
+    await db.clearItemsAndImages();
+    await db.setMeta('seeded', 0);
+    await seedAll((done, total) => renderBoot('Restoring the starter trolley… ' + done + ' / ' + total));
+    await loadState();
+    state.ready = true;
+    state.view = 'list';
+    state.detailId = null;
+    showToast('Starter trolley restored');
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl).split(',');
+    const header = parts[0] || '';
+    const body = parts[1] || '';
+    const match = /data:(.*?);/.exec(header);
+    const mime = match ? match[1] : 'application/octet-stream';
+    const binary = atob(body);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  async function exportBackup() {
+    const images = await db.allImages();
+    const byId = new Map(images.map((row) => [row.id, row]));
+    const items = [];
+    for (const item of state.items) {
+      const record = serializeItem(item);
+      const full = imageRecordToBlob(byId.get(item.imageKey));
+      const thumb = imageRecordToBlob(byId.get(item.thumbKey));
+      if (full) record.image = await blobToDataUrl(full);
+      if (thumb) record.thumb = await blobToDataUrl(thumb);
+      items.push(record);
+    }
+    const payload = {
+      app: 'trolley',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings: {
+        hideCrossed: state.hideCrossed,
+        store: state.store,
+        place: state.place,
+        categories: state.categories,
+      },
+      items,
+    };
+    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 10);
+    link.href = URL.createObjectURL(blob);
+    link.download = 'trolley-backup-' + stamp + '.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 2500);
+    state.sheet = null;
+    showToast('Backup downloaded');
+  }
+
+  async function restoreBackup(data) {
+    dialog = null;
+    state.ready = false;
+    renderBoot('Restoring backup…');
+    urlCache.forEach((url) => URL.revokeObjectURL(url));
+    urlCache.clear();
+    await db.clearItemsAndImages();
+    const settings = data.settings || {};
+    state.categories = Array.isArray(settings.categories) && settings.categories.length
+      ? settings.categories
+      : DEFAULT_CATEGORIES.map((category) => ({ ...category }));
+    state.store = settings.store || 'Lidl';
+    state.place = settings.place || '';
+    for (const raw of data.items) {
+      if (!raw || typeof raw.id !== 'string' || !raw.id || typeof raw.name !== 'string') continue;
+      const pricePence = Number.isInteger(raw.pricePence) ? raw.pricePence : parsePounds(String(raw.pricePence));
+      if (pricePence == null) continue;
+      const imageKey = raw.image ? (raw.imageKey || raw.id + ':image') : null;
+      const thumbKey = raw.thumb ? (raw.thumbKey || raw.id + ':thumb') : null;
+      if (raw.image) await db.putImage(imageKey, dataUrlToBlob(raw.image));
+      if (raw.thumb) await db.putImage(thumbKey, dataUrlToBlob(raw.thumb));
+      ensureCategory(raw.category || 'Fruit & Veg');
+      await db.putItem({
+        id: raw.id,
+        name: raw.name,
+        brand: raw.brand || '',
+        size: raw.size || '',
+        category: raw.category || 'Fruit & Veg',
+        pricePence,
+        qty: Math.min(99, Math.max(1, raw.qty || 1)),
+        onList: !!raw.onList,
+        crossed: !!raw.crossed,
+        order: raw.order || 0,
+        createdAt: raw.createdAt || Date.now(),
+        updatedAt: raw.updatedAt || Date.now(),
+        lastBoughtAt: raw.lastBoughtAt || null,
+        priceHistory: Array.isArray(raw.priceHistory) ? raw.priceHistory : [{ pence: pricePence, at: Date.now() }],
+        sourceName: raw.sourceName || '',
+        sourceSize: raw.sourceSize || '',
+        imageKey,
+        thumbKey,
+      });
+    }
+    await db.setMeta('categories', state.categories);
+    await db.setMeta('store', state.store);
+    await db.setMeta('place', state.place);
+    await db.setMeta('hideCrossed', !!settings.hideCrossed);
+    rememberEye(!!settings.hideCrossed);
+    await db.setMeta('seeded', 1);
+    await loadState();
+    state.ready = true;
+    state.view = 'list';
+    state.detailId = null;
+    state.sheet = null;
+    showToast('Backup restored');
+  }
+
+  async function onImportFile(input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch (error) {
+      showToast('That file isn’t a Trolley backup');
+      return;
+    }
+    if (!data || data.app !== 'trolley' || !Array.isArray(data.items)) {
+      showToast('That file isn’t a Trolley backup');
+      return;
+    }
+    ask({
+      title: 'Replace everything on this phone?',
+      body: 'The backup will replace the Trolley, My items and photos on this phone.',
+      confirm: 'Replace',
+      danger: true,
+      run: () => restoreBackup(data),
+    });
+  }
+
+  function drawableSize(source) {
+    return {
+      width: source.width || source.naturalWidth,
+      height: source.height || source.naturalHeight,
+    };
+  }
+
+  async function decodeImage(file) {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        return await createImageBitmap(file);
+      } catch (error) { /* fall through */ }
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+      await image.decode();
+      return image;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function canvasToBlob(canvas) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('webp'));
+      }, 'image/webp', 0.82);
+    }).catch(() => new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('encode'))), 'image/jpeg', 0.86);
+    }));
+  }
+
+  async function squareCrop(file, maxSide) {
+    const source = await decodeImage(file);
+    const size = drawableSize(source);
+    const crop = Math.max(1, Math.min(size.width, size.height));
+    const dest = Math.max(1, Math.min(maxSide, crop));
+    const canvas = document.createElement('canvas');
+    canvas.width = dest;
+    canvas.height = dest;
+    const ctx = canvas.getContext('2d');
+    const sx = Math.max(0, (size.width - crop) / 2);
+    const sy = Math.max(0, (size.height - crop) / 2);
+    ctx.drawImage(source, sx, sy, crop, crop, 0, 0, dest, dest);
+    if (source.close) source.close();
+    return canvasToBlob(canvas);
+  }
+
+  async function preparePhoto(file) {
+    const image = await squareCrop(file, 600);
+    const thumb = await squareCrop(file, 300);
+    return { image, thumb };
+  }
+
+  async function onPhoto(input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file || !draft) return;
+    readDraftFromDom();
+    const note = document.querySelector('.pnote');
+    if (note) note.textContent = 'Preparing photo…';
+    try {
+      const prepared = await preparePhoto(file);
+      if (draft.ownedPreview && draft.previewUrl) URL.revokeObjectURL(draft.previewUrl);
+      draft.newImage = prepared.image;
+      draft.newThumb = prepared.thumb;
+      draft.previewUrl = URL.createObjectURL(prepared.image);
+      draft.ownedPreview = true;
+      state.formError = '';
+      render();
+    } catch (error) {
+      state.formError = 'Couldn’t read that photo. Try a JPEG or PNG.';
+      render();
+    }
+  }
+
+  function commitCategory() {
+    const input = document.getElementById('f-newcat');
+    const name = input ? input.value.trim() : '';
+    if (!name) return;
+    readDraftFromDom();
+    let existing = state.categories.find((category) => category.name.toLowerCase() === name.toLowerCase());
+    if (!existing) {
+      existing = { name: name.slice(0, 24), color: colorFor(name) };
+      state.categories.push(existing);
+      db.setMeta('categories', state.categories);
+    }
+    draft.category = existing.name;
+    state.addingCategory = false;
+    render();
+  }
+
+  function onClick(event) {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    const el = event.target.closest('[data-action]');
+    if (!el || !app.contains(el)) return;
+    const action = el.dataset.action;
+    const id = el.dataset.id;
+    if (state.openSwipe && action !== 'remove-row') {
+      const host = el.closest('.swipe');
+      const sameRow = host && host.dataset.id === state.openSwipe;
+      state.openSwipe = null;
+      document.querySelectorAll('.swipe.open').forEach((node) => node.classList.remove('open'));
+      if (sameRow) return;
+    }
+    if (action === 'step') {
+      event.preventDefault();
+      changeQty(id, Number(el.dataset.dir));
+      return;
+    }
+    if (action === 'draft-step') {
+      event.preventDefault();
+      readDraftFromDom();
+      draft.qty = Math.min(99, Math.max(1, draft.qty + Number(el.dataset.dir)));
+      render();
+      return;
+    }
+    if (action === 'open') { openDetail(id); return; }
+    if (action === 'cross') { toggleCross(id); return; }
+    if (action === 'eye') { toggleEye(); return; }
+    if (action === 'nav') {
+      if (el.dataset.nav === 'add') openEdit(null);
+      else {
+        state.view = el.dataset.nav;
+        state.detailId = null;
+        state.openSwipe = null;
+        if (state.view !== 'items') state.search = '';
+        render();
+      }
+      return;
+    }
+    if (action === 'add') { openEdit(null); return; }
+    if (action === 'edit') { openEdit(findItem(id)); return; }
+    if (action === 'back') { closeDetail(); return; }
+    if (action === 'menu') { state.sheet = 'menu'; render(); return; }
+    if (action === 'close-sheet' || action === 'dim') {
+      if (dialog) { dialog = null; render(); return; }
+      if (state.sheet) closeSheet();
+      return;
+    }
+    if (action === 'list-add') { addToList(id); return; }
+    if (action === 'unlist' || action === 'remove-row') {
+      state.openSwipe = null;
+      removeFromList(id);
+      return;
+    }
+    if (action === 'layout') {
+      state.catalogueView = el.dataset.layout === 'list' ? 'list' : 'grid';
+      try { localStorage.setItem('trolley-catalogue-view', state.catalogueView); } catch (error) { /* storage off */ }
+      render();
+      return;
+    }
+    if (action === 'filter') { state.itemsFilter = el.dataset.filter; render(); return; }
+    if (action === 'cat') {
+      readDraftFromDom();
+      draft.category = el.dataset.cat;
+      render();
+      return;
+    }
+    if (action === 'add-cat') {
+      readDraftFromDom();
+      state.addingCategory = true;
+      state.focus = 'f-newcat';
+      render();
+      return;
+    }
+    if (action === 'commit-cat') { commitCategory(); return; }
+    if (action === 'delete-ask') {
+      const item = findItem(id);
+      ask({
+        title: 'Delete this item?',
+        body: (item ? item.name : 'It') + ' will leave the Trolley and My items on this phone.',
+        confirm: 'Delete',
+        danger: true,
+        run: () => deleteItem(id),
+      });
+      return;
+    }
+    if (action === 'reset-ask') {
+      ask({
+        title: 'Reset this trip?',
+        body: 'Every crossed-off item goes back into the Trolley. Nothing is deleted.',
+        confirm: 'Reset trip',
+        run: () => resetTrip(),
+      });
+      return;
+    }
+    if (action === 'starter-ask') {
+      ask({
+        title: 'Restore the starter trolley?',
+        body: 'This replaces your items, photos and categories on this phone with the original Lidl trolley.',
+        confirm: 'Replace',
+        danger: true,
+        run: () => restoreStarter(),
+      });
+      return;
+    }
+    if (action === 'export') { exportBackup(); return; }
+    if (action === 'import') {
+      const input = document.getElementById('import-file');
+      if (input) input.click();
+      return;
+    }
+    if (action === 'dialog-cancel') { dialog = null; render(); return; }
+    if (action === 'dialog-ok') {
+      const run = dialog && dialog.run;
+      dialog = null;
+      if (run) run();
+      else render();
+      return;
+    }
+    if (action === 'undo' && undoFn) {
+      const run = undoFn;
+      undoFn = null;
+      state.toast = null;
+      window.clearTimeout(toastTimer);
+      run();
+      return;
+    }
+    if (action === 'reload') location.reload();
+  }
+
+  function onInput(event) {
+    if (event.target.id === 'search') {
+      state.search = event.target.value;
+      render();
+      return;
+    }
+    if (event.target.id === 'f-price' || event.target.id === 'f-name') {
+      readDraftFromDom();
+      const cta = document.querySelector('.sheet .cta');
+      if (cta && draft && !draft.id) {
+        const pence = parsePounds(draft.price);
+        cta.textContent = 'Add to Trolley' + (pence == null ? '' : ' · ' + money(pence * draft.qty));
+      }
+    }
+  }
+
+  function onChange(event) {
+    if (event.target.id === 'photo-camera' || event.target.id === 'photo-library') onPhoto(event.target);
+    if (event.target.id === 'import-file') onImportFile(event.target);
+  }
+
+  function onSubmit(event) {
+    if (event.target.id === 'edit-form') {
+      event.preventDefault();
+      saveItem();
+    }
+  }
+
+  function onKeydown(event) {
+    if (event.key === 'Enter' && event.target.id === 'f-newcat') {
+      event.preventDefault();
+      commitCategory();
+      return;
+    }
+    if (event.key === 'Escape') {
+      if (dialog) { dialog = null; render(); }
+      else if (state.sheet) closeSheet();
+      else if (state.view === 'detail') closeDetail();
+    }
+  }
+
+  async function boot() {
+    renderBoot('Opening Trolley…');
+    try {
+      await openDb();
+      const seeded = await db.getMeta('seeded');
+      if (!seeded) {
+        renderBoot('Setting up Trolley…');
+        await seedAll((done, total) => renderBoot('Setting up Trolley… ' + done + ' / ' + total));
+      }
+      await loadState();
+      state.ready = true;
+      render();
+    } catch (error) {
+      console.error(error);
+      renderBootError(error && error.message ? error.message : String(error));
+    }
+  }
+
+  function onPointerDown(event) {
+    const front = event.target.closest('.swipe-front');
+    if (!front || !app.contains(front)) return;
+    const host = front.closest('.swipe');
+    gesture = {
+      id: host.dataset.id,
+      x: event.clientX,
+      y: event.clientY,
+      pointerId: event.pointerId,
+      dragging: false,
+      lastX: state.openSwipe === host.dataset.id ? -92 : 0,
+    };
+  }
+
+  function onPointerMove(event) {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!gesture.dragging) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        gesture = null;
+        return;
+      }
+      gesture.dragging = true;
+    }
+    event.preventDefault();
+    const front = document.querySelector('.swipe[data-id="' + CSS.escape(gesture.id) + '"] .swipe-front');
+    if (!front) return;
+    const base = state.openSwipe === gesture.id ? -92 : 0;
+    const x = Math.max(-92, Math.min(0, base + dx));
+    gesture.lastX = x;
+    front.style.transition = 'none';
+    front.style.transform = 'translateX(' + x + 'px)';
+  }
+
+  function onPointerUp(event) {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    const current = gesture;
+    gesture = null;
+    if (!current.dragging) return;
+    suppressClick = true;
+    window.setTimeout(() => { suppressClick = false; }, 80);
+    const open = current.lastX < -46;
+    state.openSwipe = open ? current.id : null;
+    document.querySelectorAll('.swipe').forEach((node) => {
+      const front = node.querySelector('.swipe-front');
+      if (!front) return;
+      front.style.transition = '';
+      front.style.transform = '';
+      node.classList.toggle('open', open && node.dataset.id === current.id);
+    });
+  }
+
+  app.addEventListener('click', onClick);
+  app.addEventListener('input', onInput);
+  app.addEventListener('change', onChange);
+  app.addEventListener('submit', onSubmit);
+  app.addEventListener('pointerdown', onPointerDown);
+  app.addEventListener('pointermove', onPointerMove, { passive: false });
+  app.addEventListener('pointerup', onPointerUp);
+  app.addEventListener('pointercancel', onPointerUp);
+  document.addEventListener('keydown', onKeydown);
+
+  function watchForUpdates() {
+    if (!('serviceWorker' in navigator)) return;
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) {
+        state.updateReady = true;
+        if (state.ready) render();
+      }
+      hadController = true;
+    });
+  }
+
+  async function bootThenCache() {
+    watchForUpdates();
+    await boot();
+    if (!('serviceWorker' in navigator)) return;
+    try {
+      await navigator.serviceWorker.register('sw.js');
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  bootThenCache();
+})();

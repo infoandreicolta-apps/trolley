@@ -153,7 +153,36 @@
       sourceSize: item.sourceSize || '',
       imageKey: item.imageKey || null,
       thumbKey: item.thumbKey || null,
+      imageCustom: !!item.imageCustom,
+      imageSeedVersion: item.imageSeedVersion || 0,
     };
+  }
+
+  const SEED_IMAGE_VERSION = 2;
+  // SHA-256 of the original cut-out WebP for each starter item. Used once to swap in studio photos.
+  const PREVIOUS_SEED_IMAGE_HASHES = {
+    'alesto-walnuts': 'd2007fc034fbe095740c447bcabe2e19f52140648c0eb059f8ac594d8c5bc3c2',
+    'bananas-5-pack': 'ca6ad194e44c9e0896e60121b3f7e34da5750d471fe23ed1ea76897085e709d3',
+    'baresa-chopped-tomatoes': 'af4b0889c87e757efa1697f97ab5d00c3d1434a26e019da32459cc69b0c7a8ef',
+    'braeburn-apples': 'e13ad8e73a41ef9cbc3e20894fff7418f588f3882ed5d34e2b3c1caaf0dafa89',
+    'carrots-500g': 'd04841b7606bf1d8bbb8711aca9d5e90dfa84cf3523bb8ee0b897505a79626c9',
+    'dairy-manor-whole-british-milk': 'd4ec4b31cbc62e9aab0d6d7fd08fc338f79217de079c7623d8f64b3d982aacb0',
+    'deluxe-parmigiano-reggiano': '1bf384ed9c1b2d02e34db5c7ccb111da3ace392cbc3f57e25fdf8d3660706feb',
+    'lighthouse-bay-smoked-salmon': '21ecb69b1e7e32bb7e8fee9482929e6759746d7b39268db1df12c6f95bde4972',
+    'lurpak-spreadable': '00df917eef1e9646c5fbd96c859f3ba35c928028e57f856f6b2bc356fcc75f03',
+    'meadow-fresh-reduced-fat-houmous': 'd87d32e4333e3579941818404c96aab442a2339ec5518928750a8fcdc7d0e753',
+    'milbona-cholesterlow-original': '89c6f8dbbe24baa54800334460da14270571ee037ddb97806804bab9387693dd',
+    'nixe-tuna-chunks-in-brine': '282dbdab77b1102ee1432a0da44769f17a8b5c8b74872da7f106aa857d2e0f17',
+    'pomegranate': '8cfa246866606d0656cb78a476db69c788954b0a7fc690f925998964d5317910',
+    'primadonna-extra-virgin-olive-oil': '94320f88c671624ca839207bbb55e78cd3b93688490c733c495a33ce6e6383d4',
+    'w5-toilet-blocks': 'e78bd2ad84301cd6728016557c8224547e580ccdc83bfabb0cfaa6ebd68a0fb1',
+    'woodcote-6-large-free-range-eggs': 'b103c490b0bcd634ad711beb70dbd1833f598e04a11df8af08180a3dd0483bf3',
+    'xl-orange': 'a7fc93099900818176e1b18fabec81c4516333b15a6c3b9b3979944e7372d8f9',
+  };
+
+  async function sha256Hex(buffer) {
+    const digest = await crypto.subtle.digest('SHA-256', buffer);
+    return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
   }
 
   function txDone(tx) {
@@ -202,6 +231,15 @@
       return new Promise((resolve, reject) => {
         const request = conn.transaction('items', 'readonly').objectStore('items').getAll();
         request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error);
+      });
+    },
+    async getImage(id) {
+      if (!id) return null;
+      const conn = await openDb();
+      return new Promise((resolve, reject) => {
+        const request = conn.transaction('images', 'readonly').objectStore('images').get(id);
+        request.onsuccess = () => resolve(request.result || null);
         request.onerror = () => reject(request.error);
       });
     },
@@ -379,6 +417,8 @@
         sourceSize: raw.sourceSize || '',
         imageKey,
         thumbKey,
+        imageCustom: false,
+        imageSeedVersion: SEED_IMAGE_VERSION,
       });
       count += 1;
       onProgress(count, data.items.length);
@@ -388,7 +428,47 @@
     await db.setMeta('place', state.place);
     await db.setMeta('hideCrossed', false);
     await db.setMeta('seeded', 1);
+    await db.setMeta('seedImageVersion', SEED_IMAGE_VERSION);
     rememberEye(false);
+  }
+
+  async function migrateSeedImages() {
+    const response = await fetch(asset('seed/items.json'));
+    if (!response.ok) throw new Error('starter photos missing');
+    const data = await response.json();
+    let done = 0;
+    const total = data.items.length;
+    for (const raw of data.items) {
+      done += 1;
+      renderBoot('Updating photos… ' + done + ' / ' + total);
+      const item = findItem(raw.id);
+      if (!item || item.imageCustom || item.imageSeedVersion === SEED_IMAGE_VERSION) continue;
+      const stored = await db.getImage(item.imageKey);
+      const bytes = stored && stored.buffer;
+      const buffer = bytes instanceof ArrayBuffer
+        ? bytes
+        : (ArrayBuffer.isView(bytes) ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : null);
+      let untouched = !buffer;
+      if (buffer) {
+        const hash = await sha256Hex(buffer);
+        untouched = hash === PREVIOUS_SEED_IMAGE_HASHES[raw.id];
+      }
+      if (!untouched) continue;
+      const imageBlob = await fetchBlob(asset('seed/' + raw.image));
+      const thumbBlob = await fetchBlob(asset('seed/' + raw.thumb));
+      const imageKey = item.imageKey || (raw.id + ':image');
+      const thumbKey = item.thumbKey || (raw.id + ':thumb');
+      await db.putImage(imageKey, imageBlob);
+      await db.putImage(thumbKey, thumbBlob);
+      item.imageKey = imageKey;
+      item.thumbKey = thumbKey;
+      item.imageCustom = false;
+      item.imageSeedVersion = SEED_IMAGE_VERSION;
+      setUrl(imageKey, imageBlob);
+      setUrl(thumbKey, thumbBlob);
+      await db.putItem(item);
+    }
+    await db.setMeta('seedImageVersion', SEED_IMAGE_VERSION);
   }
 
   function renderBoot(message) {
@@ -588,7 +668,7 @@
         : '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.list + '</div><h2>Your Trolley is empty</h2><p>Anything you take off stays in My items.</p><button type="button" class="cta" data-action="nav" data-nav="items">Add from My items</button></div>';
     } else {
       body = groups.map((group) => (
-        '<div class="catwrap"><div class="cat" data-cat="' + esc(group.name) + '" style="background:' + esc(categoryColor(group.name)) + '"><span>' + esc(group.name) + '</span><span class="sub">' + money(group.subtotal) + '</span></div><div class="rows">' +
+        '<div class="catwrap"><div class="cat" data-cat="' + esc(group.name) + '"><span>' + esc(group.name) + '</span><span class="sub">' + money(group.subtotal) + '</span></div><div class="rows">' +
         group.items.map(rowHtml).join('') + '</div></div>'
       )).join('');
     }
@@ -1055,6 +1135,8 @@
         item.thumbKey = thumbKey;
         setUrl(imageKey, draft.newImage);
         setUrl(thumbKey, draft.newThumb);
+        item.imageCustom = true;
+        item.imageSeedVersion = 0;
         draft.ownedPreview = false;
       }
       item.name = name;
@@ -1238,6 +1320,8 @@
         sourceSize: raw.sourceSize || '',
         imageKey,
         thumbKey,
+        imageCustom: !!raw.imageCustom,
+        imageSeedVersion: raw.imageSeedVersion || 0,
       });
     }
     await db.setMeta('categories', state.categories);
@@ -1572,6 +1656,15 @@
         await seedAll((done, total) => renderBoot('Setting up Trolley… ' + done + ' / ' + total));
       }
       await loadState();
+      const imageVersion = await db.getMeta('seedImageVersion');
+      if (seeded && imageVersion !== SEED_IMAGE_VERSION) {
+        try {
+          renderBoot('Updating photos…');
+          await migrateSeedImages();
+        } catch (error) {
+          console.error(error);
+        }
+      }
       state.ready = true;
       render();
     } catch (error) {

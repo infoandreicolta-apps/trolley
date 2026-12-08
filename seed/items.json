@@ -51,8 +51,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Braeburn Apples",
       "sourceSize": "pack size not stated (photo shows 6 apples)",
-      "image": "images/braeburn-apples.webp",
-      "thumb": "images/braeburn-apples_thumb.webp"
+      "image": "images/braeburn-apples.jpg",
+      "thumb": "images/braeburn-apples_thumb.jpg"
     },
     {
       "id": "bananas-5-pack",
@@ -68,8 +68,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Bananas",
       "sourceSize": "5 pack",
-      "image": "images/bananas-5-pack.webp",
-      "thumb": "images/bananas-5-pack_thumb.webp"
+      "image": "images/bananas-5-pack.jpg",
+      "thumb": "images/bananas-5-pack_thumb.jpg"
     },
     {
       "id": "carrots-500g",
@@ -85,8 +85,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Carrots",
       "sourceSize": "500g (UK, Class 1)",
-      "image": "images/carrots-500g.webp",
-      "thumb": "images/carrots-500g_thumb.webp"
+      "image": "images/carrots-500g.jpg",
+      "thumb": "images/carrots-500g_thumb.jpg"
     },
     {
       "id": "xl-orange",
@@ -102,8 +102,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "XL Orange",
       "sourceSize": "each",
-      "image": "images/xl-orange.webp",
-      "thumb": "images/xl-orange_thumb.webp"
+      "image": "images/xl-orange.jpg",
+      "thumb": "images/xl-orange_thumb.jpg"
     },
     {
       "id": "pomegranate",
@@ -119,8 +119,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Pomegranate",
       "sourceSize": "each",
-      "image": "images/pomegranate.webp",
-      "thumb": "images/pomegranate_thumb.webp"
+      "image": "images/pomegranate.jpg",
+      "thumb": "images/pomegranate_thumb.jpg"
     },
     {
       "id": "milbona-cholesterlow-original",
@@ -136,8 +136,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Cholesterlow Original Cholesterol-lowering Drink",
       "sourceSize": "8 x bottles (per-bottle volume not visible)",
-      "image": "images/milbona-cholesterlow-original.webp",
-      "thumb": "images/milbona-cholesterlow-original_thumb.webp"
+      "image": "images/milbona-cholesterlow-original.jpg",
+      "thumb": "images/milbona-cholesterlow-original_thumb.jpg"
     },
     {
       "id": "lurpak-spreadable",
@@ -153,8 +153,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Lurpak Spreadable (Slightly Salted)",
       "sourceSize": "tub size not printed on lid (butter blended with rapeseed oil)",
-      "image": "images/lurpak-spreadable.webp",
-      "thumb": "images/lurpak-spreadable_thumb.webp"
+      "image": "images/lurpak-spreadable.jpg",
+      "thumb": "images/lurpak-spreadable_thumb.jpg"
     },
     {
       "id": "dairy-manor-whole-british-milk",
@@ -170,8 +170,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Whole British Milk",
       "sourceSize": "2 pints (3.7% fat)",
-      "image": "images/dairy-manor-whole-british-milk.webp",
-      "thumb": "images/dairy-manor-whole-british-milk_thumb.webp"
+      "image": "images/dairy-manor-whole-british-milk.jpg",
+      "thumb": "images/dairy-manor-whole-british-milk_thumb.jpg"
     },
     {
       "id": "woodcote-6-large-free-range-eggs",
@@ -187,8 +187,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "6 Large Free Range Eggs",
       "sourceSize": "6 eggs (class A, large)",
-      "image": "images/woodcote-6-large-free-range-eggs.webp",
-      "thumb": "images/woodcote-6-large-free-range-eggs_thumb.webp"
+      "image": "images/woodcote-6-large-free-range-eggs.jpg",
+      "thumb": "images/woodcote-6-large-free-range-eggs_thumb.jpg"
     },
     {
       "id": "deluxe-parmigiano-reggiano",
@@ -204,8 +204,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Parmigiano Reggiano PDO (min. 30 months matured)",
       "sourceSize": "200g",
-      "image": "images/deluxe-parmigiano-reggiano.webp",
-      "thumb": "images/deluxe-parmigiano-reggiano_thumb.webp"
+      "image": "images/deluxe-parmigiano-reggiano.jpg",
+      "thumb": "images/deluxe-parmigiano-reggiano_thumb.jpg"
     },
     {
       "id": "nixe-tuna-chunks-in-brine",
@@ -221,8 +221,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Tuna Chunks in Brine",
       "sourceSize": "4 x 145g",
-      "image": "images/nixe-tuna-chunks-in-brine.webp",
-      "thumb": "images/nixe-tuna-chunks-in-brine_thumb.webp"
+      "image": "images/nixe-tuna-chunks-in-brine.jpg",
+      "thumb": "images/nixe-tuna-chunks-in-brine_thumb.jpg"
     },
     {
       "id": "baresa-chopped-tomatoes",
@@ -238,8 +238,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Chopped Tomatoes in Tomato Juice",
       "sourceSize": "size not visible in photo (usually 400g)",
-      "image": "images/baresa-chopped-tomatoes.webp",
-      "thumb": "images/baresa-chopped-tomatoes_thumb.webp"
+      "image": "images/baresa-chopped-tomatoes.jpg",
+      "thumb": "images/baresa-chopped-tomatoes_thumb.jpg"
     },
     {
       "id": "primadonna-extra-virgin-olive-oil",
@@ -255,8 +255,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Extra Virgin Olive Oil",
       "sourceSize": "750ml",
-      "image": "images/primadonna-extra-virgin-olive-oil.webp",
-      "thumb": "images/primadonna-extra-virgin-olive-oil_thumb.webp"
+      "image": "images/primadonna-extra-virgin-olive-oil.jpg",
+      "thumb": "images/primadonna-extra-virgin-olive-oil_thumb.jpg"
     },
     {
       "id": "meadow-fresh-reduced-fat-houmous",
@@ -272,8 +272,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Reduced Fat Houmous",
       "sourceSize": "size not visible (30% less fat, vegan)",
-      "image": "images/meadow-fresh-reduced-fat-houmous.webp",
-      "thumb": "images/meadow-fresh-reduced-fat-houmous_thumb.webp"
+      "image": "images/meadow-fresh-reduced-fat-houmous.jpg",
+      "thumb": "images/meadow-fresh-reduced-fat-houmous_thumb.jpg"
     },
     {
       "id": "lighthouse-bay-smoked-salmon",
@@ -289,8 +289,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Smoked Salmon Slices",
       "sourceSize": "200g (min. 6 slices, large pack)",
-      "image": "images/lighthouse-bay-smoked-salmon.webp",
-      "thumb": "images/lighthouse-bay-smoked-salmon_thumb.webp"
+      "image": "images/lighthouse-bay-smoked-salmon.jpg",
+      "thumb": "images/lighthouse-bay-smoked-salmon_thumb.jpg"
     },
     {
       "id": "alesto-walnuts",
@@ -306,8 +306,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Walnuts",
       "sourceSize": "200g",
-      "image": "images/alesto-walnuts.webp",
-      "thumb": "images/alesto-walnuts_thumb.webp"
+      "image": "images/alesto-walnuts.jpg",
+      "thumb": "images/alesto-walnuts_thumb.jpg"
     },
     {
       "id": "w5-toilet-blocks",
@@ -323,8 +323,8 @@
       "lastBoughtAt": "2026-12-08T12:00:00.000Z",
       "sourceName": "Toilet Blocks Blue Water",
       "sourceSize": "3 blocks",
-      "image": "images/w5-toilet-blocks.webp",
-      "thumb": "images/w5-toilet-blocks_thumb.webp"
+      "image": "images/w5-toilet-blocks.jpg",
+      "thumb": "images/w5-toilet-blocks_thumb.jpg"
     }
   ]
 }

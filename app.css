@@ -132,17 +132,17 @@ img{display:block;max-width:100%}
 .bottom{position:relative;flex:none;z-index:20;background:rgba(14,20,32,.96)}
 .bottom::before{content:'';position:absolute;left:0;right:0;top:-28px;height:28px;background:linear-gradient(rgba(14,20,32,0),rgba(14,20,32,.96));pointer-events:none}
 .tbar{
-  margin:0 12px 10px;background:var(--accent);color:var(--accent-ink);
-  border-radius:20px;padding:11px 16px 11px 18px;
+  margin:0 12px 8px;background:var(--accent);color:var(--accent-ink);
+  border-radius:14px;padding:6px 12px 6px 14px;
   display:flex;align-items:center;justify-content:space-between;
-  box-shadow:0 8px 24px rgba(0,0,0,.45);
+  box-shadow:0 6px 16px rgba(0,0,0,.35);
 }
-.tbar .lab{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.75}
-.tbar .big{font-size:32px;font-weight:800;letter-spacing:-.025em;line-height:1.05;font-variant-numeric:tabular-nums}
-.tbar .big small{font-size:15px;font-weight:700;letter-spacing:0;opacity:.75;margin-left:6px}
+.tbar .lab{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.tbar .big{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums}
+.tbar .big small{font-size:12px;font-weight:700;letter-spacing:0;opacity:.75;margin-left:4px}
 .tbar .sk{text-align:right}
-.tbar .sk .l{font-size:12px;font-weight:700;opacity:.7}
-.tbar .sk .v{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;text-decoration:line-through;text-decoration-thickness:1.5px;opacity:.78}
+.tbar .sk .l{font-size:10px;font-weight:700;opacity:.7}
+.tbar .sk .v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;text-decoration:line-through;text-decoration-thickness:1.5px;opacity:.78}
 .nav{
   background:rgba(14,20,32,.96);
   border-top:1px solid var(--line);
@@ -170,8 +170,14 @@ img{display:block;max-width:100%}
   background:rgba(255,201,60,.14);color:var(--accent);
 }
 .empty-state h2{font-size:22px;font-weight:800;letter-spacing:-.02em}
-.empty-state p{color:var(--muted);font-weight:500;margin:8px 0 16px;line-height:1.35}
-.empty-state .cta{margin-top:0}
+.empty-state p{color:var(--muted);font-weight:500;margin:8px 0 0;line-height:1.35}
+.add-pill{
+  height:30px;padding:0 14px;border-radius:15px;flex:none;
+  background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:14px;
+}
+.cat-step{gap:4px}
+.cat-step .b{width:26px;height:26px;border-radius:13px}
+.cat-step .q{min-width:12px;font-size:14px}
 .actionsheet{
   position:absolute;z-index:60;left:8px;right:8px;
   bottom:calc(8px + env(safe-area-inset-bottom));

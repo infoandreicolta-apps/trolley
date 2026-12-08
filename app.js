@@ -536,10 +536,7 @@
         item.name + ' ' + (item.brand || '') + ' ' + (item.size || '') + ' ' + item.category
       ).toLowerCase().includes(query));
     }
-    items.sort((a, b) => {
-      if (a.onList !== b.onList) return a.onList ? 1 : -1;
-      return a.order - b.order || a.name.localeCompare(b.name);
-    });
+    items.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
     return items;
   }
 
@@ -665,7 +662,7 @@
     if (!groups.length) {
       body = state.hideCrossed
         ? '<div class="empty"><p>Everything in the Trolley is crossed off.</p><button type="button" data-action="eye">Show crossed-off items</button></div>'
-        : '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.list + '</div><h2>Your Trolley is empty</h2><p>Anything you take off stays in My items.</p><button type="button" class="cta" data-action="nav" data-nav="items">Add from My items</button></div>';
+        : '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.list + '</div><h2>Your Trolley is empty</h2><p>Anything you take off stays in My items.</p></div>';
     } else {
       body = groups.map((group) => (
         '<div class="catwrap"><div class="cat" data-cat="' + esc(group.name) + '"><span>' + esc(group.name) + '</span><span class="sub">' + money(group.subtotal) + '</span></div><div class="rows">' +
@@ -677,9 +674,14 @@
   }
 
   function trolleyControl(item) {
-    return item.onList
-      ? '<button type="button" class="onlist" data-action="unlist" data-id="' + esc(item.id) + '" aria-label="Remove ' + esc(item.name) + ' from Trolley">' + IC.check(13, 3.4) + ' In trolley</button>'
-      : '<button type="button" class="addb" data-action="list-add" data-id="' + esc(item.id) + '" aria-label="Add ' + esc(item.name) + ' to Trolley">' + IC.plus(20, 3) + '</button>';
+    if (!item.onList) {
+      return '<button type="button" class="add-pill" data-action="list-add" data-id="' + esc(item.id) + '" aria-label="Add ' + esc(item.name) + ' to Trolley">Add</button>';
+    }
+    return '<div class="stepper cat-step">' +
+      '<button type="button" class="b m" data-action="cat-step" data-id="' + esc(item.id) + '" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(14) + '</button>' +
+      '<span class="q">' + item.qty + '</span>' +
+      '<button type="button" class="b p" data-action="cat-step" data-id="' + esc(item.id) + '" data-dir="1" aria-label="Increase quantity">' + IC.plus(14) + '</button>' +
+      '</div>';
   }
 
   function cardHtml(item) {
@@ -989,14 +991,19 @@
     await db.putItem(item);
   }
 
-  async function addToList(id) {
+  async function addToList(id, quiet) {
     const item = findItem(id);
     if (!item || item.onList) return;
     const previous = { onList: item.onList, crossed: item.crossed, qty: item.qty };
     item.onList = true;
     item.crossed = false;
-    if (!item.qty) item.qty = 1;
+    item.qty = 1;
     item.updatedAt = Date.now();
+    if (quiet) {
+      render();
+      await db.putItem(item);
+      return;
+    }
     await db.putItem(item);
     showToast(toastName(item) + ' added to Trolley', async () => {
       item.onList = previous.onList;
@@ -1005,6 +1012,26 @@
       await db.putItem(item);
       render();
     });
+  }
+
+  async function catalogueStep(id, direction) {
+    const item = findItem(id);
+    if (!item || !item.onList) return;
+    if (direction < 0 && item.qty <= 1) {
+      item.onList = false;
+      item.qty = 1;
+      item.crossed = false;
+      item.updatedAt = Date.now();
+      render();
+      await db.putItem(item);
+      return;
+    }
+    const next = Math.min(99, item.qty + direction);
+    if (next === item.qty || next < 1) return;
+    item.qty = next;
+    item.updatedAt = Date.now();
+    render();
+    await db.putItem(item);
   }
 
   async function emptyTrolley() {
@@ -1479,6 +1506,11 @@
       changeQty(id, Number(el.dataset.dir));
       return;
     }
+    if (action === 'cat-step') {
+      event.preventDefault();
+      catalogueStep(id, Number(el.dataset.dir));
+      return;
+    }
     if (action === 'draft-step') {
       event.preventDefault();
       readDraftFromDom();
@@ -1509,7 +1541,7 @@
       if (state.sheet) closeSheet();
       return;
     }
-    if (action === 'list-add') { addToList(id); return; }
+    if (action === 'list-add') { addToList(id, state.view === 'items'); return; }
     if (action === 'unlist' || action === 'remove-row') {
       state.openSwipe = null;
       removeFromList(id);

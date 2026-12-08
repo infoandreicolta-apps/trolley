@@ -525,11 +525,6 @@
 
   function catalogueItems() {
     let items = state.items.slice();
-    if (state.itemsFilter === 'recent') {
-      const now = Date.now();
-      const recent = items.filter((item) => now - (item.lastBoughtAt || item.createdAt || 0) < 30 * 86400000);
-      if (recent.length) items = recent;
-    }
     const query = state.search.trim().toLowerCase();
     if (query) {
       items = items.filter((item) => (
@@ -649,7 +644,7 @@
   function navHtml(active) {
     const tab = (id, icon, label) => '<button type="button" class="t' + (active === id ? ' on' : '') + '" data-action="nav" data-nav="' + id + '"' +
       (active === id ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>';
-    return '<nav class="nav">' + tab('items', IC.grid, 'My items') + tab('list', IC.list, 'Trolley') + tab('add', IC.plus(26, 2.4), 'Add item') + '</nav>';
+    return '<nav class="nav">' + tab('add', IC.plus(26, 2.4), 'Add item') + tab('items', IC.grid, 'My items') + tab('list', IC.list, 'Trolley') + '</nav>';
   }
 
   function toolsHtml() {
@@ -704,17 +699,11 @@
 
   function itemsHtml() {
     const items = catalogueItems();
-    const sections = sectionsFor(items);
     const listMode = state.catalogueView === 'list';
-    const chips = [
-      ['recent', 'Recent'],
-      ['all', 'All items'],
-    ].map(([id, label]) => '<button type="button" class="chip' + (state.itemsFilter === id ? ' on' : '') + '" data-action="filter" data-filter="' + id + '">' + label + '</button>').join('');
     const body = items.length
-      ? sections.map((section) => '<div class="sect"><span class="h">' + esc(section.title) + '</span><span class="s">' + money(section.total) + '</span></div>' +
-        (listMode
-          ? '<div class="ilist">' + section.items.map(miniHtml).join('') + '</div>'
-          : '<div class="grid">' + section.items.map(cardHtml).join('') + '</div>')).join('')
+      ? (listMode
+        ? '<div class="ilist" style="margin-top:12px">' + items.map(miniHtml).join('') + '</div>'
+        : '<div class="grid" style="margin-top:14px">' + items.map(cardHtml).join('') + '</div>')
       : '<div class="empty"><p>' + (state.search.trim() ? 'No items match.' : 'No items yet.') + '</p></div>';
     const toBuy = totals().buy;
     return '<header class="head"><div><div class="eyebrow">Everything I buy</div><h1>My items</h1></div>' +
@@ -724,7 +713,7 @@
       '</div><span class="buy-pill" data-total="header" aria-label="To buy ' + money(toBuy) + '">' + money(toBuy) + '</span></div></header>' +
       '<div class="scroll" data-scroll="main"><div class="search">' + IC.search +
       '<input id="search" type="search" placeholder="Search my items" value="' + esc(state.search) + '" autocomplete="off" enterkeyhint="search" aria-label="Search my items"></div>' +
-      '<div class="chips">' + chips + '</div>' + body + toolsHtml() + '</div>' +
+      body + toolsHtml() + '</div>' +
       '<div class="bottom">' + navHtml('items') + '</div>';
   }
 
@@ -753,9 +742,6 @@
     const tracker = history.length > 1
       ? '<div class="dot"><i></i>' + money(item.pricePence) + '</div>' + sparkline(history) + '<div class="v muted">Was ' + money(history[0].pence) + '</div>'
       : '<div class="dot"><i></i>' + money(item.pricePence) + '</div><div class="v muted">Charted as you shop again</div>';
-    const last = item.lastBoughtAt
-      ? '<div class="lastb"><span>Last bought</span><b>' + formatFull(item.lastBoughtAt) + '</b><span>·</span><b>' + money((history[0] && history[0].pence) || item.pricePence) + '</b></div>'
-      : '';
     const buttons = item.onList
       ? '<div class="btns"><button type="button" class="btn o" data-action="cross" data-id="' + esc(item.id) + '">' + (item.crossed ? 'Restore' : 'Cross off this trip') + '</button>' +
         '<div class="btn y">In trolley</div></div>' +
@@ -769,7 +755,7 @@
       '<div class="prow"><div><div class="l">Price each</div><div class="v">' + money(item.pricePence) + '</div></div>' +
       stepperHtml(item, true) +
       '<div style="text-align:right"><div class="l">Line total</div><div class="v" data-total="line">' + money(line) + '</div></div></div>' +
-      last + buttons +
+      buttons +
       '<div class="info2"><div class="ibox"><div class="l">Price tracker</div>' + tracker + '</div>' +
       '<div class="ibox"><div class="l">Healthiness</div><div class="v muted">Nutrition score coming soon</div></div></div></div></div>';
   }
@@ -972,11 +958,38 @@
     return id;
   }
 
+  function askRemoveFromTrolley(item) {
+    ask({
+      actionSheet: true,
+      title: item.name,
+      body: 'Remove from Trolley?',
+      confirm: 'Remove',
+      danger: true,
+      run: () => takeOffTrolley(item.id),
+    });
+  }
+
+  async function takeOffTrolley(id) {
+    const item = findItem(id);
+    if (!item) return;
+    item.onList = false;
+    item.qty = 1;
+    item.crossed = false;
+    item.updatedAt = Date.now();
+    dialog = null;
+    render();
+    await db.putItem(item);
+  }
+
   async function changeQty(id, direction) {
     const item = findItem(id);
     if (!item) return;
-    const next = Math.min(99, Math.max(1, item.qty + direction));
-    if (next === item.qty) return;
+    if (direction < 0 && item.qty <= 1) {
+      askRemoveFromTrolley(item);
+      return;
+    }
+    const next = Math.min(99, item.qty + direction);
+    if (next < 1 || next === item.qty) return;
     item.qty = next;
     item.updatedAt = Date.now();
     render();
@@ -1019,12 +1032,7 @@
     const item = findItem(id);
     if (!item || !item.onList) return;
     if (direction < 0 && item.qty <= 1) {
-      item.onList = false;
-      item.qty = 1;
-      item.crossed = false;
-      item.updatedAt = Date.now();
-      render();
-      await db.putItem(item);
+      askRemoveFromTrolley(item);
       return;
     }
     const next = Math.min(99, item.qty + direction);

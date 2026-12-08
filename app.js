@@ -429,6 +429,7 @@
     await db.setMeta('hideCrossed', false);
     await db.setMeta('seeded', 1);
     await db.setMeta('seedImageVersion', SEED_IMAGE_VERSION);
+    await db.setMeta('lurpakSizeVersion', 1);
     rememberEye(false);
   }
 
@@ -471,6 +472,22 @@
     await db.setMeta('seedImageVersion', SEED_IMAGE_VERSION);
   }
 
+  async function migrateLurpakSize() {
+    if ((await db.getMeta('lurpakSizeVersion')) === 1) return;
+    const item = findItem('lurpak-spreadable');
+    if (item) {
+      const size = (item.size || '').trim().toLowerCase();
+      if (size === '' || size === 'slightly salted') {
+        item.size = '500g';
+        if ((item.name || '').trim() === 'Lurpak Spreadable') {
+          item.name = 'Lurpak Spreadable, slightly salted';
+        }
+        await db.putItem(item);
+      }
+    }
+    await db.setMeta('lurpakSizeVersion', 1);
+  }
+
   function renderBoot(message) {
     app.className = 'mode-boot';
     app.innerHTML = '<div class="boot"><div class="word">Trolley</div><p>' + esc(message) + '</p></div>';
@@ -504,7 +521,7 @@
 
   function listGroups() {
     const visible = state.items
-      .filter((item) => item.onList && !(state.hideCrossed && item.crossed))
+      .filter((item) => item.onList)
       .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
     const buckets = new Map();
     visible.forEach((item) => {
@@ -595,10 +612,7 @@
       : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
     const line = money(item.pricePence * item.qty);
     let right;
-    if (state.hideCrossed) {
-      right = '<div class="total">' + line + '</div>' +
-        (item.qty > 1 ? '<span class="qty-chip">x ' + item.qty + '</span>' : '<span class="qty-spacer"></span>');
-    } else if (item.crossed) {
+    if (item.crossed) {
       right = '<div class="total">' + line + '</div><span class="tag">Skipped</span>';
     } else {
       right = '<div class="total">' + line + '</div>' + stepperHtml(item, false);
@@ -606,39 +620,28 @@
     const open = state.openSwipe === item.id ? ' open' : '';
     return '<div class="swipe' + open + '" data-id="' + esc(item.id) + '">' +
       '<button type="button" class="swipe-remove" data-action="remove-row" data-id="' + esc(item.id) + '" aria-label="Remove ' + esc(item.name) + ' from Trolley">Remove</button>' +
-      '<div class="swipe-front"><div class="row' + (item.crossed ? ' skipped' : '') + (state.hideCrossed ? ' shop' : '') + '" data-action="cross" data-id="' + esc(item.id) + '">' +
+      '<div class="swipe-front"><div class="row' + (item.crossed ? ' skipped' : '') + '" data-action="cross" data-id="' + esc(item.id) + '">' +
       '<button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
       '<button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + name + '</div><div class="unit">' + money(item.pricePence) + '/ea</div></button>' +
       '<div class="right">' + right + '</div></div></div></div>';
   }
 
   function headHtml() {
-    const figures = totals();
-    const eyebrow = state.hideCrossed ? 'In the shop' : state.store + ' · ' + state.place;
-    const title = state.hideCrossed ? 'Still to buy' : 'Trolley';
-    const sub = state.hideCrossed
-      ? figures.count + (figures.count === 1 ? ' item' : ' items') + ' · crossed-off items hidden'
-      : 'Tap an item to cross it off';
-    const eyeLabel = state.hideCrossed ? 'Show crossed-off items' : 'Hide crossed-off items';
     const hasItems = state.items.some((item) => item.onList);
     const emptyBtn = hasItems
       ? '<button type="button" class="empty-btn" data-action="empty-ask" aria-label="Empty Trolley">Empty</button>'
       : '';
     return '<header class="head"><div>' +
-      '<button type="button" class="eyebrow" data-action="menu" aria-haspopup="dialog">' + esc(eyebrow) + '</button>' +
-      '<h1>' + title + '</h1><p class="sub">' + esc(sub) + '</p></div>' +
-      '<div class="head-actions">' + emptyBtn +
-      '<button type="button" class="hbtn' + (state.hideCrossed ? ' on' : '') + '" data-action="eye" aria-pressed="' + (state.hideCrossed ? 'true' : 'false') + '" aria-label="' + eyeLabel + '">' +
-      (state.hideCrossed ? IC.eyeoff : IC.eye) + '</button></div></header>';
+      '<button type="button" class="eyebrow" data-action="menu" aria-haspopup="dialog">' + esc(state.store + ' · ' + state.place) + '</button>' +
+      '<h1>Trolley</h1><p class="sub">Tap an item to cross it off</p></div>' +
+      '<div class="head-actions">' + emptyBtn + '</div></header>';
   }
 
   function totalBarHtml() {
     const figures = totals();
     const noun = figures.count === 1 ? 'item' : 'items';
-    return '<div class="tbar" aria-live="polite"><div><div class="lab">To buy</div>' +
-      '<div class="big" data-total="buy">' + money(figures.buy) + '<small>(' + figures.count + ' ' + noun + ')</small></div></div>' +
-      '<div class="sk"><div class="l">Skipped (' + figures.skippedCount + ')</div>' +
-      '<div class="v" data-total="skipped">' + money(figures.skipped) + '</div></div></div>';
+    return '<div class="tbar" aria-live="polite"><span class="lab">To buy</span>' +
+      '<span class="big" data-total="buy">' + money(figures.buy) + '<small>(' + figures.count + ' ' + noun + ')</small></span></div>';
   }
 
   function navHtml(active) {
@@ -655,9 +658,7 @@
     const groups = listGroups();
     let body = '';
     if (!groups.length) {
-      body = state.hideCrossed
-        ? '<div class="empty"><p>Everything in the Trolley is crossed off.</p><button type="button" data-action="eye">Show crossed-off items</button></div>'
-        : '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.list + '</div><h2>Your Trolley is empty</h2><p>Anything you take off stays in My items.</p></div>';
+      body = '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.list + '</div><h2>Your Trolley is empty</h2><p>Anything you take off stays in My items.</p></div>';
     } else {
       body = groups.map((group) => (
         '<div class="catwrap"><div class="cat" data-cat="' + esc(group.name) + '"><span>' + esc(group.name) + '</span><span class="sub">' + money(group.subtotal) + '</span></div><div class="rows">' +
@@ -1697,6 +1698,11 @@
         await seedAll((done, total) => renderBoot('Setting up Trolley… ' + done + ' / ' + total));
       }
       await loadState();
+      try {
+        await migrateLurpakSize();
+      } catch (error) {
+        console.error(error);
+      }
       const imageVersion = await db.getMeta('seedImageVersion');
       if (seeded && imageVersion !== SEED_IMAGE_VERSION) {
         try {

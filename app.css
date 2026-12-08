@@ -133,8 +133,8 @@ img{display:block;max-width:100%}
 .bottom::before{content:'';position:absolute;left:0;right:0;top:-28px;height:28px;background:linear-gradient(rgba(14,20,32,0),rgba(14,20,32,.96));pointer-events:none}
 .tbar{
   margin:0 12px 8px;background:var(--accent);color:var(--accent-ink);
-  border-radius:14px;padding:6px 12px 6px 14px;
-  display:flex;align-items:center;justify-content:space-between;
+  border-radius:14px;padding:8px 16px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
   box-shadow:0 6px 16px rgba(0,0,0,.35);
 }
 .tbar .lab{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.75}

@@ -3,8 +3,10 @@
 
   const DEFAULT_CATEGORIES = [
     { name: 'Fruit & Veg', color: '#2FA84F' },
+    { name: 'Bakery', color: '#A0703C' },
     { name: 'Dairy & Eggs', color: '#2E7BE0' },
     { name: 'Tins & Jars', color: '#C4682F' },
+    { name: 'Pasta', color: '#E0A21B' },
     { name: 'Condiments & Oils', color: '#B08A14' },
     { name: 'Chilled & Deli', color: '#D0509A' },
     { name: 'Meat & Fish', color: '#DF5650' },
@@ -162,6 +164,28 @@
   }
 
   const SEED_IMAGE_VERSION = 2;
+  const SEED_ITEMS_VERSION = 1;
+  // Ids introduced by seedItemsVersion 1. Deleted starter items are not in this list, so they stay deleted.
+  const SEED_ITEMS_V1_IDS = [
+    'whole-british-milk-1-pint',
+    'deluxe-linguine-bronze-die',
+    'baresa-penne-rigate',
+    'garlic',
+    'dulano-fennel-italian-salsiccia',
+    'deluxe-stonebaked-baguettes-sourdough',
+    'milbona-full-fat-soft-cheese',
+    'bananas-loose',
+    'deluxe-italian-guanciale',
+    'red-chillies',
+    'wild-rocket',
+    'deluxe-marvellous-tomatoes',
+    'fresh-flat-leaf-parsley',
+    'baresa-chopped-tomatoes-peppers-chilli',
+  ];
+  const SEED_CATEGORY_INSERTS = [
+    { category: { name: 'Bakery', color: '#A0703C' }, after: 'Fruit & Veg' },
+    { category: { name: 'Pasta', color: '#E0A21B' }, after: 'Tins & Jars' },
+  ];
   // SHA-256 of the original cut-out WebP for each starter item. Used once to swap in studio photos.
   const PREVIOUS_SEED_IMAGE_HASHES = {
     'alesto-walnuts': 'd2007fc034fbe095740c447bcabe2e19f52140648c0eb059f8ac594d8c5bc3c2',
@@ -434,6 +458,8 @@
     await db.setMeta('seeded', 1);
     await db.setMeta('seedImageVersion', SEED_IMAGE_VERSION);
     await db.setMeta('lurpakSizeVersion', 1);
+    await db.setMeta('seedItemsVersion', SEED_ITEMS_VERSION);
+    await db.setMeta('seedItemsAdded', SEED_ITEMS_V1_IDS.slice());
     rememberEye(false);
   }
 
@@ -490,6 +516,98 @@
       }
     }
     await db.setMeta('lurpakSizeVersion', 1);
+  }
+
+  function insertSeedCategories() {
+    let changed = false;
+    SEED_CATEGORY_INSERTS.forEach(({ category, after }) => {
+      if (state.categories.some((entry) => entry.name === category.name)) return;
+      const next = { name: category.name, color: category.color };
+      const index = state.categories.findIndex((entry) => entry.name === after);
+      if (index < 0) state.categories.push(next);
+      else state.categories.splice(index + 1, 0, next);
+      changed = true;
+    });
+    return changed;
+  }
+
+  async function insertMissingSeedItem(raw) {
+    const imageBlob = await fetchBlob(asset('seed/' + raw.image));
+    const thumbBlob = await fetchBlob(asset('seed/' + raw.thumb));
+    const imageKey = raw.id + ':image';
+    const thumbKey = raw.id + ':thumb';
+    await db.putImage(imageKey, imageBlob);
+    await db.putImage(thumbKey, thumbBlob);
+    const at = Date.parse(raw.lastBoughtAt) || Date.now();
+    const item = {
+      id: raw.id,
+      name: raw.name,
+      brand: raw.brand || '',
+      size: raw.size || '',
+      category: raw.category,
+      pricePence: raw.pricePence,
+      qty: 1,
+      onList: false,
+      crossed: false,
+      order: Number.isInteger(raw.order) ? raw.order : Date.now(),
+      createdAt: at,
+      updatedAt: at,
+      lastBoughtAt: at,
+      priceHistory: [{ pence: raw.pricePence, at }],
+      sourceName: raw.sourceName || '',
+      sourceSize: raw.sourceSize || '',
+      imageKey,
+      thumbKey,
+      imageCustom: false,
+      imageSeedVersion: SEED_IMAGE_VERSION,
+      inBasket: false,
+    };
+    await db.putItem(item);
+    setUrl(imageKey, imageBlob);
+    setUrl(thumbKey, thumbBlob);
+    state.items.push(item);
+  }
+
+  async function migrateSeedItems() {
+    const version = await db.getMeta('seedItemsVersion') || 0;
+    if (version >= SEED_ITEMS_VERSION) return;
+    let data;
+    try {
+      const response = await fetch(asset('seed/items.json'));
+      if (!response.ok) throw new Error('starter list missing');
+      data = await response.json();
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+    const wanted = new Set(SEED_ITEMS_V1_IDS);
+    const added = new Set(await db.getMeta('seedItemsAdded') || []);
+    const existing = new Set(state.items.map((item) => item.id));
+    const batch = data.items.filter((raw) => wanted.has(raw.id));
+    const pending = batch.filter((raw) => !added.has(raw.id) && !existing.has(raw.id)).length;
+    if (pending) renderBoot('Adding new items…');
+    if (insertSeedCategories()) await db.setMeta('categories', state.categories);
+    let done = 0;
+    for (const raw of batch) {
+      if (added.has(raw.id)) continue;
+      if (existing.has(raw.id)) {
+        added.add(raw.id);
+        continue;
+      }
+      done += 1;
+      renderBoot('Adding new items… ' + done + ' / ' + pending);
+      try {
+        await insertMissingSeedItem(raw);
+      } catch (error) {
+        console.error(error);
+        await db.setMeta('seedItemsAdded', Array.from(added));
+        return;
+      }
+      added.add(raw.id);
+      existing.add(raw.id);
+    }
+    await db.setMeta('seedItemsAdded', Array.from(added));
+    await db.setMeta('seedItemsVersion', SEED_ITEMS_VERSION);
   }
 
   function renderBoot(message) {
@@ -1741,6 +1859,11 @@
       await loadState();
       try {
         await migrateLurpakSize();
+      } catch (error) {
+        console.error(error);
+      }
+      try {
+        await migrateSeedItems();
       } catch (error) {
         console.error(error);
       }

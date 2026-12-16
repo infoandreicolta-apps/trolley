@@ -69,6 +69,13 @@
     img: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5L5 20"/></svg>',
     search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
     back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    heart(on) {
+      const fill = on ? '#E15BB5' : 'none';
+      const stroke = on ? '#E15BB5' : 'currentColor';
+      return '<svg width="22" height="22" viewBox="0 0 24 24" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.2s-6.6-4.1-9-8.1C1.2 9.2 1.6 5.8 4.4 4.3 6.5 3.1 8.9 3.6 12 6.4c3.1-2.8 5.5-3.3 7.6-2.1 2.8 1.5 3.2 4.9 1.4 7.8-2.4 4-9 8.1-9 8.1z"/></svg>';
+    },
+    bag: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 8.5h11l-.8 11.2a1.5 1.5 0 0 1-1.5 1.3H8.8a1.5 1.5 0 0 1-1.5-1.3L6.5 8.5z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/></svg>',
+    cart: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.2" fill="currentColor"/><circle cx="17" cy="20" r="1.2" fill="currentColor"/><path d="M3 4h2.2l2.1 11.2a1.5 1.5 0 0 0 1.5 1.2H17.5a1.5 1.5 0 0 0 1.5-1.2L20.5 8H7"/></svg>',
   };
 
   function esc(value) {
@@ -160,6 +167,7 @@
       imageCustom: !!item.imageCustom,
       imageSeedVersion: item.imageSeedVersion || 0,
       inBasket: !!item.inBasket,
+      favourite: !!item.favourite,
       unitPricePence: Number.isInteger(item.unitPricePence) ? item.unitPricePence : null,
       unitPriceSuffix: item.unitPriceSuffix || '',
     };
@@ -747,7 +755,7 @@
   }
 
   function stepperHtml(item, large) {
-    const cls = large ? 'bigstep' : 'stepper';
+    const cls = large ? 'bigstep' : 'stepper sq';
     const size = large ? 18 : 15;
     return '<div class="' + cls + '">' +
       '<button type="button" class="b m" data-action="step" data-id="' + esc(item.id) + '" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(size) + '</button>' +
@@ -762,6 +770,17 @@
       '<b class="q">' + draft.qty + '</b>' +
       '<button type="button" class="b p" data-action="draft-step" data-dir="1" aria-label="Increase quantity">' + IC.plus(16) + '</button>' +
       '</div>';
+  }
+
+  function heartHtml(item) {
+    const on = !!item.favourite;
+    const label = (on ? 'Favourited ' : 'Favourite ') + item.name;
+    return '<button type="button" class="heart' + (on ? ' on' : '') + '" data-action="fav" data-id="' + esc(item.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(label) + '">' + IC.heart(on) + '</button>';
+  }
+
+  function rowPrice(item) {
+    if (hasUnitPrice(item)) return cataloguePrice(item);
+    return money(item.pricePence * item.qty);
   }
 
   function basketBadge() {
@@ -780,29 +799,27 @@
   }
 
   function rowHtml(item) {
-    const name = esc(item.name) + (item.size ? ' <span class="br">(' + esc(item.size) + ')</span>' : '');
+    const size = catalogueSize(item);
+    const name = esc(item.name) + (size ? ' <span class="br">(' + esc(size) + ')</span>' : '');
     const src = thumbUrl(item);
     const photo = src
       ? '<img src="' + esc(src) + '" alt="">'
       : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
-    const line = money(item.pricePence * item.qty);
     const inBasket = !!item.inBasket && !item.crossed;
-    let right;
-    if (item.crossed) {
-      right = '<div class="total">' + line + '</div><span class="tag">Skipped</span>';
-    } else if (inBasket) {
-      right = '<div class="total">' + line + '</div>' + basketBadge() + stepperHtml(item, false);
-    } else {
-      right = '<div class="total">' + line + '</div>' + stepperHtml(item, false);
-    }
+    const right = item.crossed
+      ? '<span class="tag">Skipped</span>'
+      : stepperHtml(item, false);
     const tone = item.crossed ? ' skipped' : (inBasket ? ' basket' : '');
     const pulse = basketPulseId === item.id ? ' pulse' : '';
     const reveal = inBasket ? 'Undo' : 'In basket';
     return '<div class="swipe" data-id="' + esc(item.id) + '">' +
       '<div class="swipe-reveal" aria-hidden="true"><span class="tick">' + IC.check(14, 3.2) + '</span><span>' + reveal + '</span></div>' +
       '<div class="swipe-front"><div class="row' + tone + pulse + '" data-action="cross" data-id="' + esc(item.id) + '">' +
-      '<button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
-      '<button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + name + '</div><div class="unit">' + money(item.pricePence) + '/ea</div></button>' +
+      '<div class="photocol"><button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
+      heartHtml(item) + '</div>' +
+      '<div class="mid"><button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + name + '</div></button>' +
+      '<div class="price">' + rowPrice(item) + '</div>' +
+      (inBasket ? basketBadge() : '') + '</div>' +
       '<div class="right">' + right + '</div></div></div></div>';
   }
 
@@ -815,24 +832,26 @@
     const progressLine = progress.buying
       ? '<p class="progress" data-basket-progress>' + progress.inBasket + ' of ' + progress.buying + ' in basket</p>'
       : '';
-    return '<header class="head shop"><div class="head-top"><div>' +
-      '<button type="button" class="eyebrow" data-action="menu" aria-haspopup="dialog">' + esc(state.store + ' · ' + state.place) + '</button>' +
-      '<h1>Trolley</h1></div>' +
-      '<div class="head-actions">' + emptyBtn + '</div></div>' +
-      '<p class="sub">Tap to skip · swipe left when it’s in your basket</p>' + progressLine + '</header>';
+    return '<header class="head trolley"><h1>Trolley</h1>' + progressLine + emptyBtn + '</header>';
   }
 
   function totalBarHtml() {
     const figures = totals();
-    const noun = figures.count === 1 ? 'item' : 'items';
-    return '<div class="tbar" aria-live="polite"><span class="lab">To buy</span>' +
-      '<span class="big" data-total="buy">' + money(figures.buy) + '<small>(' + figures.count + ' ' + noun + ')</small></span></div>';
+    const all = figures.buy + figures.skipped;
+    const allCount = figures.count + figures.skippedCount;
+    return '<div class="tbar" aria-live="polite">' +
+      '<div class="items-line">Items <span data-total="items">' + money(all) + '</span> <small>(' + allCount + ')</small></div>' +
+      '<div class="total-line">Total <span class="big" data-total="buy">' + money(figures.buy) + '</span></div></div>';
   }
 
   function navHtml(active) {
+    const count = state.items.filter((item) => item.onList).length;
+    const badge = count ? '<b class="badge" aria-hidden="true">' + count + '</b>' : '';
     const tab = (id, icon, label) => '<button type="button" class="t' + (active === id ? ' on' : '') + '" data-action="nav" data-nav="' + id + '"' +
-      (active === id ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>';
-    return '<nav class="nav">' + tab('add', IC.plus(26, 2.4), 'Add item') + tab('items', IC.grid, 'My items') + tab('list', IC.list, 'Trolley') + '</nav>';
+      (active === id ? ' aria-current="page"' : '') + '><span class="ico">' + icon + '</span><span class="lab">' + label + '</span></button>';
+    const trolley = '<button type="button" class="t' + (active === 'list' ? ' on' : '') + '" data-action="nav" data-nav="list"' +
+      (active === 'list' ? ' aria-current="page"' : '') + '><span class="ico">' + IC.cart + badge + '</span><span class="lab">Trolley</span></button>';
+    return '<nav class="nav">' + tab('add', IC.plus(22, 2.2), 'Add item') + tab('items', IC.bag, 'Shop') + tab('favs', IC.heart(false), 'Favourites') + trolley + '</nav>';
   }
 
   function toolsHtml() {
@@ -843,7 +862,7 @@
     const groups = listGroups();
     let body = '';
     if (!groups.length) {
-      body = '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.list + '</div><h2>Your Trolley is empty</h2><p>Anything you take off stays in My items.</p></div>';
+      body = '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.cart + '</div><h2>Your Trolley is empty</h2><p>Anything you take off stays in Shop.</p></div>';
     } else {
       body = groups.map((group) => (
         '<div class="catwrap"><div class="cat" data-cat="' + esc(group.name) + '"><span>' + esc(group.name) + '</span><span class="sub">' + money(group.subtotal) + '</span></div><div class="rows">' +
@@ -869,7 +888,8 @@
     const src = thumbUrl(item);
     const photo = src ? '<img src="' + esc(src) + '" alt="">' : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
     const size = catalogueSize(item);
-    return '<article class="card"><button type="button" class="im" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
+    return '<article class="card"><div class="card-top"><button type="button" class="im" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
+      heartHtml(item) + '</div>' +
       '<button type="button" class="nwrap" data-action="open" data-id="' + esc(item.id) + '"><div class="n">' + esc(item.name) + '</div></button>' +
       '<div class="s">' + (size ? esc(size) : '') + '</div>' +
       '<div class="pr"><span class="v">' + cataloguePrice(item) + '</span>' + trolleyControl(item) + '</div></article>';
@@ -879,7 +899,8 @@
     const src = thumbUrl(item);
     const photo = src ? '<img src="' + esc(src) + '" alt="">' : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
     const size = catalogueSize(item);
-    return '<div class="mini"><button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
+    return '<div class="mini"><div class="photocol"><button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
+      heartHtml(item) + '</div>' +
       '<div class="copy"><button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + esc(item.name) + '</div>' +
       (size ? '<div class="unit">' + esc(size) + '</div>' : '') +
       '<div class="price">' + cataloguePrice(item) + '</div></button></div>' +
@@ -895,15 +916,26 @@
         : '<div class="grid" style="margin-top:14px">' + items.map(cardHtml).join('') + '</div>')
       : '<div class="empty"><p>' + (state.search.trim() ? 'No items match.' : 'No items yet.') + '</p></div>';
     const toBuy = totals().buy;
-    return '<header class="head"><div><div class="eyebrow">Everything I buy</div><h1>My items</h1></div>' +
+    return '<header class="head"><div><div class="eyebrow">Everything I buy</div><h1>Shop</h1></div>' +
       '<div class="head-actions"><div class="viewtog" role="group" aria-label="Item layout">' +
       '<button type="button" class="hbtn sm' + (listMode ? '' : ' on') + '" data-action="layout" data-layout="grid" aria-pressed="' + (listMode ? 'false' : 'true') + '" aria-label="Grid view">' + IC.grid + '</button>' +
       '<button type="button" class="hbtn sm' + (listMode ? ' on' : '') + '" data-action="layout" data-layout="list" aria-pressed="' + (listMode ? 'true' : 'false') + '" aria-label="List view">' + IC.list + '</button>' +
       '</div><span class="buy-pill" data-total="header" aria-label="To buy ' + money(toBuy) + '">' + money(toBuy) + '</span></div></header>' +
       '<div class="scroll" data-scroll="main"><div class="search">' + IC.search +
-      '<input id="search" type="search" placeholder="Search my items" value="' + esc(state.search) + '" autocomplete="off" enterkeyhint="search" aria-label="Search my items"></div>' +
+      '<input id="search" type="search" placeholder="Search" value="' + esc(state.search) + '" autocomplete="off" enterkeyhint="search" aria-label="Search"></div>' +
       body + toolsHtml() + '</div>' +
       '<div class="bottom">' + navHtml('items') + '</div>';
+  }
+
+  function favsHtml() {
+    const items = state.items.filter((item) => item.favourite)
+      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+    const body = items.length
+      ? '<div class="ilist" style="margin-top:12px">' + items.map(miniHtml).join('') + '</div>'
+      : '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.heart(true) + '</div><h2>No favourites yet</h2><p>Tap the heart on any item to keep it here.</p></div>';
+    return '<header class="head"><div><div class="eyebrow">Saved for next time</div><h1>Favourites</h1></div></header>' +
+      '<div class="scroll" data-scroll="main">' + body + toolsHtml() + '</div>' +
+      '<div class="bottom">' + navHtml('favs') + '</div>';
   }
 
   function sparkline(history) {
@@ -986,7 +1018,7 @@
     return '<div class="sheet menu" role="dialog" aria-label="Trip"><div class="grab"></div>' +
       '<div class="sh"><span class="t">Trip</span><button type="button" class="c" data-action="close-sheet">Close</button></div>' +
       '<button type="button" class="menuitem danger" data-action="empty-ask">Empty Trolley</button>' +
-      '<p class="menunote">Takes everything off the trolley. Items stay in My items.</p>' +
+      '<p class="menunote">Takes everything off the trolley. Items stay in Shop.</p>' +
       '<button type="button" class="menuitem" data-action="reset-ask">Reset trip</button>' +
       '<p class="menunote">Un-cross everything. Quantities stay as they are.</p>' +
       '<button type="button" class="menuitem" data-action="export">Export backup</button>' +
@@ -998,6 +1030,13 @@
   }
 
   function dialogHtml() {
+    if (dialog.centred) {
+      return '<div class="alert" role="alertdialog" aria-modal="true" aria-label="' + esc(dialog.title) + '">' +
+        '<p class="alert-title">' + esc(dialog.title) + '</p>' +
+        (dialog.body ? '<p class="alert-body">' + esc(dialog.body) + '</p>' : '') +
+        '<div class="alert-actions"><button type="button" data-action="dialog-cancel">Cancel</button>' +
+        '<button type="button" class="' + (dialog.danger ? 'danger' : '') + '" data-action="dialog-ok">' + esc(dialog.confirm) + '</button></div></div>';
+    }
     if (dialog.actionSheet) {
       return '<div class="actionsheet" role="alertdialog" aria-modal="true" aria-label="' + esc(dialog.title) + '">' +
         '<div class="as-group"><p class="as-title">' + esc(dialog.title) + '</p>' +
@@ -1016,7 +1055,8 @@
   }
 
   function shellHtml() {
-    let html = state.view === 'detail' ? detailHtml() : (state.view === 'items' ? itemsHtml() : listHtml());
+    let html = state.view === 'detail' ? detailHtml()
+      : (state.view === 'items' ? itemsHtml() : (state.view === 'favs' ? favsHtml() : listHtml()));
     if (state.sheet || dialog) html += '<button type="button" class="dim" data-action="dim" aria-label="Close"></button>';
     if (state.sheet === 'edit') html += editSheetHtml();
     if (state.sheet === 'menu') html += menuHtml();
@@ -1149,13 +1189,21 @@
 
   function askRemoveFromTrolley(item) {
     ask({
-      actionSheet: true,
-      title: item.name,
-      body: 'Remove from Trolley?',
+      centred: true,
+      title: 'Remove ' + item.name,
       confirm: 'Remove',
       danger: true,
       run: () => takeOffTrolley(item.id),
     });
+  }
+
+  async function toggleFavourite(id) {
+    const item = findItem(id);
+    if (!item) return;
+    item.favourite = !item.favourite;
+    item.updatedAt = Date.now();
+    render();
+    await db.putItem(item);
   }
 
   async function takeOffTrolley(id) {
@@ -1568,6 +1616,7 @@
         thumbKey,
         imageCustom: !!raw.imageCustom,
         imageSeedVersion: raw.imageSeedVersion || 0,
+        favourite: !!raw.favourite,
         ...unitFrom(raw),
       });
     }
@@ -1602,7 +1651,7 @@
     }
     ask({
       title: 'Replace everything on this phone?',
-      body: 'The backup will replace the Trolley, My items and photos on this phone.',
+        body: 'The backup will replace the Trolley, Shop and photos on this phone.',
       confirm: 'Replace',
       danger: true,
       run: () => restoreBackup(data),
@@ -1731,6 +1780,11 @@
       render();
       return;
     }
+    if (action === 'fav') {
+      event.preventDefault();
+      toggleFavourite(id);
+      return;
+    }
     if (action === 'open') { openDetail(id); return; }
     if (action === 'cross') { toggleCross(id); return; }
     if (action === 'eye') { toggleEye(); return; }
@@ -1753,7 +1807,7 @@
       if (state.sheet) closeSheet();
       return;
     }
-    if (action === 'list-add') { addToList(id, state.view === 'items'); return; }
+    if (action === 'list-add') { addToList(id, state.view === 'items' || state.view === 'favs'); return; }
     if (action === 'unlist') {
       removeFromList(id);
       return;
@@ -1763,9 +1817,9 @@
       const count = state.items.filter((item) => item.onList).length;
       if (!count) return;
       ask({
-        actionSheet: true,
+        centred: true,
         title: 'Empty Trolley?',
-        body: 'Items stay in My items.',
+        body: 'Items stay in Shop.',
         confirm: 'Empty',
         danger: true,
         run: () => emptyTrolley(),
@@ -1797,7 +1851,7 @@
       const item = findItem(id);
       ask({
         title: 'Delete this item?',
-        body: (item ? item.name : 'It') + ' will leave the Trolley and My items on this phone.',
+        body: (item ? item.name : 'It') + ' will leave the Trolley and Shop on this phone.',
         confirm: 'Delete',
         danger: true,
         run: () => deleteItem(id),
@@ -1932,6 +1986,7 @@
   }
 
   function onPointerDown(event) {
+    if (event.target.closest('[data-action="fav"]')) return;
     const front = event.target.closest('.swipe-front');
     if (!front || !app.contains(front)) return;
     const host = front.closest('.swipe');

@@ -757,21 +757,43 @@
     return parts.join(' · ');
   }
 
+  function hapticTickHtml() {
+    return '<label class="htick" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>';
+  }
+
+  function hapticPulse(pattern) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    } catch (error) { /* vibration unavailable */ }
+  }
+
+  const afterTickJobs = [];
+  let afterTickTimer = 0;
+  function afterTick(run) {
+    afterTickJobs.push(run);
+    if (afterTickTimer) return;
+    afterTickTimer = setTimeout(() => {
+      afterTickTimer = 0;
+      const jobs = afterTickJobs.splice(0);
+      jobs.forEach((job) => job());
+    }, 0);
+  }
+
   function stepperHtml(item, large) {
     const cls = large ? 'bigstep' : 'stepper sq';
     const size = large ? 18 : 15;
     return '<div class="' + cls + '">' +
-      '<button type="button" class="b m" data-action="step" data-id="' + esc(item.id) + '" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(size) + '</button>' +
+      '<button type="button" class="b m" data-action="step" data-id="' + esc(item.id) + '" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(size) + hapticTickHtml() + '</button>' +
       '<span class="q">' + item.qty + '</span>' +
-      '<button type="button" class="b p" data-action="step" data-id="' + esc(item.id) + '" data-dir="1" aria-label="Increase quantity">' + IC.plus(size) + '</button>' +
+      '<button type="button" class="b p" data-action="step" data-id="' + esc(item.id) + '" data-dir="1" aria-label="Increase quantity">' + IC.plus(size) + hapticTickHtml() + '</button>' +
       '</div>';
   }
 
   function draftStepper() {
     return '<div class="stepper">' +
-      '<button type="button" class="b m" data-action="draft-step" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(16) + '</button>' +
+      '<button type="button" class="b m" data-action="draft-step" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(16) + hapticTickHtml() + '</button>' +
       '<b class="q">' + draft.qty + '</b>' +
-      '<button type="button" class="b p" data-action="draft-step" data-dir="1" aria-label="Increase quantity">' + IC.plus(16) + '</button>' +
+      '<button type="button" class="b p" data-action="draft-step" data-dir="1" aria-label="Increase quantity">' + IC.plus(16) + hapticTickHtml() + '</button>' +
       '</div>';
   }
 
@@ -878,12 +900,12 @@
 
   function trolleyControl(item) {
     if (!item.onList) {
-      return '<button type="button" class="add-pill" data-action="list-add" data-id="' + esc(item.id) + '" aria-label="Add ' + esc(item.name) + ' to Trolley">Add</button>';
+      return '<button type="button" class="add-pill" data-action="list-add" data-id="' + esc(item.id) + '" aria-label="Add ' + esc(item.name) + ' to Trolley">Add' + hapticTickHtml() + '</button>';
     }
     return '<div class="stepper cat-step">' +
-      '<button type="button" class="b m" data-action="cat-step" data-id="' + esc(item.id) + '" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(14) + '</button>' +
+      '<button type="button" class="b m" data-action="cat-step" data-id="' + esc(item.id) + '" data-dir="-1" aria-label="Decrease quantity">' + IC.minus(14) + hapticTickHtml() + '</button>' +
       '<span class="q">' + item.qty + '</span>' +
-      '<button type="button" class="b p" data-action="cat-step" data-id="' + esc(item.id) + '" data-dir="1" aria-label="Increase quantity">' + IC.plus(14) + '</button>' +
+      '<button type="button" class="b p" data-action="cat-step" data-id="' + esc(item.id) + '" data-dir="1" aria-label="Increase quantity">' + IC.plus(14) + hapticTickHtml() + '</button>' +
       '</div>';
   }
 
@@ -995,7 +1017,7 @@
     const buttons = item.onList
       ? '<div class="btns"><button type="button" class="btn o" data-action="cross" data-id="' + esc(item.id) + '">' + (item.crossed ? 'Restore' : 'Cross off this trip') + '</button>' +
         '<div class="btn y">' + (item.inBasket && !item.crossed ? 'In basket' : 'In trolley') + '</div></div>'
-      : '<div class="btns one"><button type="button" class="btn y" data-action="list-add" data-id="' + esc(item.id) + '">Add to Trolley</button></div>';
+      : '<div class="btns one"><button type="button" class="btn y" data-action="list-add" data-id="' + esc(item.id) + '">Add to Trolley' + hapticTickHtml() + '</button></div>';
     return '<div class="detail"><div class="hero">' + (src ? '<img src="' + esc(src) + '" alt="">' : '') + '</div>' +
       '<button type="button" class="back" data-action="back" aria-label="Back">' + IC.back + '</button>' +
       '<button type="button" class="editb" data-action="edit" data-id="' + esc(item.id) + '">Edit</button>' +
@@ -1064,7 +1086,7 @@
         '<p class="alert-title">' + esc(dialog.title) + '</p>' +
         (dialog.body ? '<p class="alert-body">' + esc(dialog.body) + '</p>' : '') +
         '<div class="alert-actions"><button type="button" data-action="dialog-cancel">Cancel</button>' +
-        '<button type="button" class="' + (dialog.danger ? 'danger' : '') + '" data-action="dialog-ok">' + esc(dialog.confirm) + '</button></div></div>';
+        '<button type="button" class="' + (dialog.danger ? 'danger' : '') + '" data-action="dialog-ok">' + esc(dialog.confirm) + (dialog.haptic ? hapticTickHtml() : '') + '</button></div></div>';
     }
     if (dialog.actionSheet) {
       return '<div class="actionsheet" role="alertdialog" aria-modal="true" aria-label="' + esc(dialog.title) + '">' +
@@ -1784,6 +1806,7 @@
   }
 
   function onClick(event) {
+    if (event.target.matches && event.target.matches('.htick input')) return;
     if (suppressClick) {
       suppressClick = false;
       return;
@@ -1792,21 +1815,23 @@
     if (!el || !app.contains(el)) return;
     const action = el.dataset.action;
     const id = el.dataset.id;
-    if (action === 'step') {
-      event.preventDefault();
-      changeQty(id, Number(el.dataset.dir));
-      return;
-    }
-    if (action === 'cat-step') {
-      event.preventDefault();
-      catalogueStep(id, Number(el.dataset.dir));
-      return;
-    }
-    if (action === 'draft-step') {
-      event.preventDefault();
-      readDraftFromDom();
-      draft.qty = Math.min(99, Math.max(1, draft.qty + Number(el.dataset.dir)));
-      render();
+    if (action === 'step' || action === 'cat-step' || action === 'draft-step') {
+      const fromTick = event.target.closest('.htick');
+      if (!fromTick) event.preventDefault();
+      hapticPulse(10);
+      const dir = Number(el.dataset.dir);
+      const itemId = id;
+      const run = () => {
+        if (action === 'step') changeQty(itemId, dir);
+        else if (action === 'cat-step') catalogueStep(itemId, dir);
+        else {
+          readDraftFromDom();
+          draft.qty = Math.min(99, Math.max(1, draft.qty + dir));
+          render();
+        }
+      };
+      if (fromTick) afterTick(run);
+      else run();
       return;
     }
     if (action === 'fav') {
@@ -1836,7 +1861,15 @@
       if (state.sheet) closeSheet();
       return;
     }
-    if (action === 'list-add') { addToList(id, state.view === 'items' || state.view === 'favs'); return; }
+    if (action === 'list-add') {
+      hapticPulse(10);
+      const quiet = state.view === 'items' || state.view === 'favs';
+      const itemId = id;
+      const run = () => addToList(itemId, quiet);
+      if (event.target.closest('.htick')) afterTick(run);
+      else run();
+      return;
+    }
     if (action === 'unlist') {
       removeFromList(id);
       return;
@@ -1851,6 +1884,7 @@
         body: 'Items stay in Shop.',
         confirm: 'Empty',
         danger: true,
+        haptic: 'empty',
         run: () => emptyTrolley(),
       });
       return;
@@ -1927,9 +1961,15 @@
     if (action === 'dialog-cancel') { dialog = null; render(); return; }
     if (action === 'dialog-ok') {
       const run = dialog && dialog.run;
-      dialog = null;
-      if (run) run();
-      else render();
+      const emptyTick = dialog && dialog.haptic === 'empty';
+      const finish = () => {
+        dialog = null;
+        if (emptyTick) hapticPulse([20, 40, 20]);
+        if (run) run();
+        else render();
+      };
+      if (event.target.closest('.htick')) afterTick(finish);
+      else finish();
       return;
     }
     if (action === 'undo' && undoFn) {

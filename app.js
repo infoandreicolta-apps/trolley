@@ -35,6 +35,7 @@
     focus: '',
     toast: null,
     catalogueView: 'list',
+    viewMenu: false,
     updateReady: false,
   };
 
@@ -76,6 +77,7 @@
     },
     bag: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 8.5h11l-.8 11.2a1.5 1.5 0 0 1-1.5 1.3H8.8a1.5 1.5 0 0 1-1.5-1.3L6.5 8.5z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/></svg>',
     cart: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.2" fill="currentColor"/><circle cx="17" cy="20" r="1.2" fill="currentColor"/><path d="M3 4h2.2l2.1 11.2a1.5 1.5 0 0 0 1.5 1.2H17.5a1.5 1.5 0 0 0 1.5-1.2L20.5 8H7"/></svg>',
+    compact: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 7h12M8 12h12M8 17h12"/><path d="M4 7h.01M4 12h.01M4 17h.01"/></svg>',
   };
 
   function esc(value) {
@@ -415,7 +417,8 @@
         localStorage.setItem('trolley-catalogue-migrated', 'v3');
         state.catalogueView = 'list';
       } else {
-        state.catalogueView = localStorage.getItem('trolley-catalogue-view') === 'grid' ? 'grid' : 'list';
+        const storedView = localStorage.getItem('trolley-catalogue-view');
+        state.catalogueView = storedView === 'grid' || storedView === 'compact' ? storedView : 'list';
       }
     } catch (error) { /* storage off */ }
     state.store = (await db.getMeta('store')) || 'Lidl';
@@ -837,10 +840,10 @@
 
   function totalBarHtml() {
     const figures = totals();
-    const all = figures.buy + figures.skipped;
     const allCount = figures.count + figures.skippedCount;
+    const noun = allCount === 1 ? 'item' : 'items';
     return '<div class="tbar" aria-live="polite">' +
-      '<div class="items-line">Items <span data-total="items">' + money(all) + '</span> <small>(' + allCount + ')</small></div>' +
+      '<div class="items-line" data-total="items">' + allCount + ' ' + noun + '</div>' +
       '<div class="total-line">Total <span class="big" data-total="buy">' + money(figures.buy) + '</span></div></div>';
   }
 
@@ -907,20 +910,44 @@
       '<div class="act">' + trolleyControl(item) + '</div></div>';
   }
 
+  function viewIcon(view) {
+    if (view === 'grid') return IC.grid;
+    if (view === 'compact') return IC.compact;
+    return IC.list;
+  }
+
+  function viewMenuHtml() {
+    const current = state.catalogueView === 'grid' || state.catalogueView === 'compact' ? state.catalogueView : 'list';
+    const options = [
+      ['list', 'Large list', IC.list],
+      ['compact', 'Compact list', IC.compact],
+      ['grid', 'Grid', IC.grid],
+    ];
+    const rows = options.map((option) => {
+      const on = current === option[0];
+      return '<button type="button" role="menuitem" data-action="layout" data-layout="' + option[0] + '"' +
+        (on ? ' aria-current="true"' : '') + '>' + option[2] + '<span>' + option[1] + '</span>' +
+        (on ? '<i class="tick" aria-hidden="true">' + IC.check(16, 2.6) + '</i>' : '<i class="tick"></i>') + '</button>';
+    }).join('');
+    const open = state.viewMenu;
+    return '<div class="viewmenu">' +
+      '<button type="button" class="hbtn sm" data-action="layout-menu" aria-expanded="' + (open ? 'true' : 'false') + '" aria-haspopup="menu" aria-label="Item layout">' + viewIcon(current) + '</button>' +
+      (open ? '<div class="viewpop" role="menu">' + rows + '</div><button type="button" class="viewcatch" data-action="close-layout" aria-label="Close layout menu"></button>' : '') +
+      '</div>';
+  }
+
   function itemsHtml() {
     const items = catalogueItems();
-    const listMode = state.catalogueView === 'list';
+    const view = state.catalogueView === 'grid' || state.catalogueView === 'compact' ? state.catalogueView : 'list';
     const body = items.length
-      ? (listMode
-        ? '<div class="ilist" style="margin-top:12px">' + items.map(miniHtml).join('') + '</div>'
-        : '<div class="grid" style="margin-top:14px">' + items.map(cardHtml).join('') + '</div>')
+      ? (view === 'grid'
+        ? '<div class="grid" style="margin-top:14px">' + items.map(cardHtml).join('') + '</div>'
+        : '<div class="ilist' + (view === 'compact' ? ' compact' : '') + '" style="margin-top:12px">' + items.map(miniHtml).join('') + '</div>')
       : '<div class="empty"><p>' + (state.search.trim() ? 'No items match.' : 'No items yet.') + '</p></div>';
     const toBuy = totals().buy;
-    return '<header class="head"><div><div class="eyebrow">Everything I buy</div><h1>Shop</h1></div>' +
-      '<div class="head-actions"><div class="viewtog" role="group" aria-label="Item layout">' +
-      '<button type="button" class="hbtn sm' + (listMode ? '' : ' on') + '" data-action="layout" data-layout="grid" aria-pressed="' + (listMode ? 'false' : 'true') + '" aria-label="Grid view">' + IC.grid + '</button>' +
-      '<button type="button" class="hbtn sm' + (listMode ? ' on' : '') + '" data-action="layout" data-layout="list" aria-pressed="' + (listMode ? 'true' : 'false') + '" aria-label="List view">' + IC.list + '</button>' +
-      '</div><span class="buy-pill" data-total="header" aria-label="To buy ' + money(toBuy) + '">' + money(toBuy) + '</span></div></header>' +
+    return '<header class="head"><div><h1>Shop</h1></div>' +
+      '<div class="head-actions">' + viewMenuHtml() +
+      '<span class="buy-pill" data-total="header" aria-label="To buy ' + money(toBuy) + '">' + money(toBuy) + '</span></div></header>' +
       '<div class="scroll" data-scroll="main"><div class="search">' + IC.search +
       '<input id="search" type="search" placeholder="Search" value="' + esc(state.search) + '" autocomplete="off" enterkeyhint="search" aria-label="Search"></div>' +
       body + toolsHtml() + '</div>' +
@@ -933,7 +960,9 @@
     const body = items.length
       ? '<div class="ilist" style="margin-top:12px">' + items.map(miniHtml).join('') + '</div>'
       : '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + IC.heart(true) + '</div><h2>No favourites yet</h2><p>Tap the heart on any item to keep it here.</p></div>';
-    return '<header class="head"><div><div class="eyebrow">Saved for next time</div><h1>Favourites</h1></div></header>' +
+    const toBuy = totals().buy;
+    return '<header class="head"><div><h1>Favourites</h1></div>' +
+      '<div class="head-actions"><span class="buy-pill" data-total="header" aria-label="To buy ' + money(toBuy) + '">' + money(toBuy) + '</span></div></header>' +
       '<div class="scroll" data-scroll="main">' + body + toolsHtml() + '</div>' +
       '<div class="bottom">' + navHtml('favs') + '</div>';
   }
@@ -1826,8 +1855,20 @@
       });
       return;
     }
+    if (action === 'layout-menu') {
+      state.viewMenu = !state.viewMenu;
+      render();
+      return;
+    }
+    if (action === 'close-layout') {
+      state.viewMenu = false;
+      render();
+      return;
+    }
     if (action === 'layout') {
-      state.catalogueView = el.dataset.layout === 'list' ? 'list' : 'grid';
+      const layout = el.dataset.layout;
+      state.catalogueView = layout === 'grid' || layout === 'compact' ? layout : 'list';
+      state.viewMenu = false;
       try { localStorage.setItem('trolley-catalogue-view', state.catalogueView); } catch (error) { /* storage off */ }
       render();
       return;

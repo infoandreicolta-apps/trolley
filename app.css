@@ -327,6 +327,32 @@ img{display:block;max-width:100%}
 }
 .mini .cat-step .b{width:40px;height:40px;border-radius:10px;border:0;background:transparent;color:var(--accent-ink)}
 .mini .cat-step .q{color:var(--accent-ink);font-size:18px;min-width:20px}
+.ilist.compact .mini{grid-template-columns:58px minmax(0,1fr);column-gap:10px;row-gap:4px;padding:8px 0 7px}
+.ilist.compact .mini .tile{width:58px;height:58px;border-radius:12px}
+.ilist.compact .mini .tile img{width:52px;height:52px}
+.ilist.compact .mini .name{font-size:14.5px}
+.ilist.compact .mini .unit{font-size:12px;margin-top:1px}
+.ilist.compact .mini .price{font-size:15px;margin-top:4px}
+.ilist.compact .mini .add-pill{height:36px;min-width:84px;padding:0 14px;border-radius:10px;font-size:15px}
+.ilist.compact .mini .cat-step{height:36px;min-width:96px;border-radius:10px}
+.ilist.compact .mini .cat-step .b{width:32px;height:32px}
+.ilist.compact .mini .cat-step .q{font-size:16px}
+.ilist.compact .heart{width:24px;height:24px}
+.ilist.compact .heart svg{width:18px;height:18px}
+.viewmenu{position:relative}
+.viewmenu .hbtn{position:relative;z-index:51}
+.viewpop{
+  position:absolute;top:calc(100% + 8px);right:0;z-index:50;min-width:188px;
+  background:#222A3C;border:1px solid var(--line);border-radius:16px;padding:6px;
+  box-shadow:0 12px 32px rgba(0,0,0,.45);
+}
+.viewpop button{
+  width:100%;display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;
+  border-radius:12px;font-size:15px;font-weight:650;font-weight:600;text-align:left;
+}
+.viewpop button svg{width:20px;height:20px;flex:none}
+.viewpop .tick{margin-left:auto;width:18px;color:var(--accent);display:flex}
+.viewcatch{position:fixed;inset:0;z-index:40;background:transparent}
 .buy-pill{
   display:flex;align-items:center;height:36px;padding:0 12px;border-radius:18px;flex:none;
   background:var(--surface);border:1px solid var(--line);color:var(--text);

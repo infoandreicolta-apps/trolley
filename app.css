@@ -445,7 +445,7 @@ html.standalone,html.standalone body,html.standalone #app{height:100vh}
 .confirm h3{font-size:20px;font-weight:800;letter-spacing:-.02em}
 .confirm p{color:var(--muted);margin-top:8px;font-size:15px;line-height:1.4;font-weight:500}
 .confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
-.detail{position:absolute;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column}
+.detail{position:absolute;inset:0;z-index:25;background:var(--bg);display:flex;flex-direction:column;touch-action:pan-y;will-change:transform;transition:transform .22s cubic-bezier(.22,1,.36,1);box-shadow:-12px 0 32px rgba(0,0,0,.45)}
 .detail-head{flex:none;display:flex;align-items:center;justify-content:space-between;padding:calc(32px + env(safe-area-inset-top)) 18px 10px;background:var(--bg)}
 .back,.editb{background:var(--surface);border:1px solid var(--line);color:var(--text);display:flex;align-items:center;justify-content:center}
 .back{width:42px;height:42px;border-radius:21px}

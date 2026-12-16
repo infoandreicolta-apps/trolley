@@ -1107,8 +1107,9 @@
   }
 
   function shellHtml() {
-    let html = state.view === 'detail' ? detailHtml()
-      : (state.view === 'items' ? itemsHtml() : (state.view === 'favs' ? favsHtml() : listHtml()));
+    const baseView = state.view === 'detail' ? (state.returnView || 'list') : state.view;
+    let html = baseView === 'items' ? itemsHtml() : (baseView === 'favs' ? favsHtml() : listHtml());
+    if (state.view === 'detail') html += detailHtml();
     if (state.sheet || dialog) html += '<button type="button" class="dim" data-action="dim" aria-label="Close"></button>';
     if (state.sheet === 'edit') html += editSheetHtml();
     if (state.sheet === 'menu') html += menuHtml();
@@ -2036,11 +2037,28 @@
   }
 
   function onPointerDown(event) {
+    if (state.view === 'detail' && !state.sheet && !dialog) {
+      const detail = event.target.closest('.detail');
+      if (detail && app.contains(detail)) {
+        gesture = {
+          kind: 'detail',
+          x: event.clientX,
+          y: event.clientY,
+          t: Date.now(),
+          pointerId: event.pointerId,
+          dragging: false,
+          lastX: 0,
+          captured: false,
+        };
+        return;
+      }
+    }
     if (event.target.closest('[data-action="fav"]')) return;
     const front = event.target.closest('.swipe-front');
     if (!front || !app.contains(front)) return;
     const host = front.closest('.swipe');
     gesture = {
+      kind: 'row',
       id: host.dataset.id,
       x: event.clientX,
       y: event.clientY,
@@ -2055,6 +2073,28 @@
     if (!gesture || event.pointerId !== gesture.pointerId) return;
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
+    if (gesture.kind === 'detail') {
+      if (!gesture.dragging) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        if (dx <= 0 || Math.abs(dy) > Math.abs(dx)) {
+          gesture = null;
+          return;
+        }
+        gesture.dragging = true;
+        const cap = app.querySelector('.detail');
+        if (cap && !gesture.captured) {
+          try { cap.setPointerCapture(event.pointerId); gesture.captured = true; } catch (error) { /* synthetic pointers */ }
+        }
+      }
+      event.preventDefault();
+      const detail = app.querySelector('.detail');
+      if (!detail) return;
+      const x = Math.max(0, dx);
+      gesture.lastX = x;
+      detail.style.transition = 'none';
+      detail.style.transform = 'translateX(' + x + 'px)';
+      return;
+    }
     if (!gesture.dragging) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       if (Math.abs(dy) > Math.abs(dx)) {
@@ -2085,6 +2125,23 @@
     if (!current.dragging) return;
     suppressClick = true;
     window.setTimeout(() => { suppressClick = false; }, 220);
+    if (current.kind === 'detail') {
+      const detail = app.querySelector('.detail');
+      if (!detail) return;
+      const width = detail.offsetWidth || 360;
+      const fastFlick = current.lastX >= 45 && (Date.now() - current.t) < 260;
+      if (event.type !== 'pointercancel' && (current.lastX >= Math.min(110, width * 0.28) || fastFlick)) {
+        detail.style.transition = 'transform .2s cubic-bezier(.22,1,.36,1)';
+        detail.style.transform = 'translateX(100%)';
+        window.setTimeout(() => {
+          if (state.view === 'detail') closeDetail();
+        }, 190);
+        return;
+      }
+      detail.style.transition = '';
+      detail.style.transform = '';
+      return;
+    }
     if (current.lastX <= -SWIPE_THRESHOLD) {
       toggleBasket(current.id);
       return;

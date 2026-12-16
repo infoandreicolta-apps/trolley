@@ -1103,8 +1103,7 @@
   }
 
   function toastHtml() {
-    return '<div class="toast" role="status"><span class="ck">' + IC.check(15, 3.4) + '</span><span>' + esc(state.toast.message) + '</span>' +
-      (state.toast.undo ? '<button type="button" class="u" data-action="undo">Undo</button>' : '') + '</div>';
+    return '<div class="toast" role="status"><span class="ck">' + IC.check(15, 3.4) + '</span><span>' + esc(state.toast.message) + '</span></div>';
   }
 
   function shellHtml() {
@@ -1317,20 +1316,8 @@
     item.inBasket = false;
     item.qty = 1;
     item.updatedAt = Date.now();
-    if (quiet) {
-      render();
-      await db.putItem(item);
-      return;
-    }
+    render();
     await db.putItem(item);
-    showToast(toastName(item) + ' added to Trolley', async () => {
-      item.onList = previous.onList;
-      item.crossed = previous.crossed;
-      item.inBasket = previous.inBasket;
-      item.qty = previous.qty;
-      await db.putItem(item);
-      render();
-    });
   }
 
   async function catalogueStep(id, direction) {
@@ -1368,20 +1355,6 @@
     }
     render();
     await db.putItems(changed);
-    showToast('Trolley emptied', async () => {
-      const restored = [];
-      snapshot.forEach((prev) => {
-        const item = findItem(prev.id);
-        if (!item) return;
-        item.onList = true;
-        item.crossed = prev.crossed;
-        item.inBasket = !!prev.inBasket;
-        item.updatedAt = Date.now();
-        restored.push(item);
-      });
-      await db.putItems(restored);
-      render();
-    }, 4500);
   }
 
   async function removeFromList(id) {
@@ -1392,14 +1365,8 @@
     item.crossed = false;
     item.inBasket = false;
     item.updatedAt = Date.now();
+    render();
     await db.putItem(item);
-    showToast(toastName(item) + ' removed from Trolley', async () => {
-      item.onList = true;
-      item.crossed = previous.crossed;
-      item.inBasket = previous.inBasket;
-      await db.putItem(item);
-      render();
-    });
   }
 
   function rememberEye(value) {
@@ -1508,7 +1475,7 @@
       state.view = 'list';
       state.detailId = null;
       state.hideCrossed = false;
-      showToast(name + ' added to Trolley');
+      render();
     } else {
       render();
     }
@@ -1547,7 +1514,7 @@
     dialog = null;
     state.sheet = null;
     await db.putItems(changed);
-    showToast('Trip reset');
+    render();
   }
 
   async function restoreStarter() {

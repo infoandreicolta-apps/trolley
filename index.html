@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="app.css">
 <script>
 (function () {
+  if (window.navigator.standalone) document.documentElement.classList.add('standalone');
   var path = location.pathname;
   if (path.endsWith('/index.html') || path.endsWith('/')) return;
   location.replace(path + '/' + location.search + location.hash);

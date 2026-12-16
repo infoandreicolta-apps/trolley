@@ -1,5 +1,5 @@
 /* Trolley service worker. Bump CACHE when the static files change. */
-const CACHE = 'trolley-v20';
+const CACHE = 'trolley-v21';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

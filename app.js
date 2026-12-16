@@ -1006,7 +1006,8 @@
   function detailHtml() {
     const item = findItem(state.detailId);
     if (!item) {
-      return '<div class="detail"><div class="empty"><p>That item is gone.</p><button type="button" data-action="back">Back</button></div></div>';
+      return '<div class="detail"><div class="detail-head"><button type="button" class="back" data-action="back" aria-label="Back">' + IC.back + '</button></div>' +
+        '<div class="detail-scroll"><div class="empty"><p>That item is gone.</p></div></div></div>';
     }
     const src = imageUrl(item);
     const line = item.pricePence * item.qty;
@@ -1018,10 +1019,11 @@
       ? '<div class="btns"><button type="button" class="btn o" data-action="cross" data-id="' + esc(item.id) + '">' + (item.crossed ? 'Restore' : 'Cross off this trip') + '</button>' +
         '<div class="btn y">' + (item.inBasket && !item.crossed ? 'In basket' : 'In trolley') + '</div></div>'
       : '<div class="btns one"><button type="button" class="btn y" data-action="list-add" data-id="' + esc(item.id) + '">Add to Trolley' + hapticTickHtml() + '</button></div>';
-    return '<div class="detail"><div class="hero">' + (src ? '<img src="' + esc(src) + '" alt="">' : '') + '</div>' +
+    return '<div class="detail"><div class="detail-head">' +
       '<button type="button" class="back" data-action="back" aria-label="Back">' + IC.back + '</button>' +
-      '<button type="button" class="editb" data-action="edit" data-id="' + esc(item.id) + '">Edit</button>' +
-      '<div class="dsheet" data-scroll="detail"><h2>' + esc(item.name) + '</h2><div class="meta">' + esc(metaLine(item)) + '</div>' +
+      '<button type="button" class="editb" data-action="edit" data-id="' + esc(item.id) + '">Edit</button></div>' +
+      '<div class="detail-scroll" data-scroll="detail"><div class="detail-photo">' + (src ? '<img src="' + esc(src) + '" alt="">' : '') + '</div>' +
+      '<h2>' + esc(item.name) + '</h2><div class="meta">' + esc(metaLine(item)) + '</div>' +
       '<span class="catpill" style="background:' + esc(categoryColor(item.category)) + '">' + esc(item.category) + '</span>' +
       '<div class="prow"><div><div class="l">Price each</div><div class="v">' + money(item.pricePence) + '</div></div>' +
       stepperHtml(item, true) +
@@ -2138,6 +2140,10 @@
   app.addEventListener('pointerup', onPointerUp);
   app.addEventListener('pointercancel', onPointerUp);
   document.addEventListener('keydown', onKeydown);
+  window.addEventListener('pageshow', () => window.scrollTo(0, 0));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') window.scrollTo(0, 0);
+  });
 
   function watchForUpdates() {
     if (!('serviceWorker' in navigator)) return;

@@ -460,6 +460,8 @@
       "size": "loose, by weight (£0.90/kg)",
       "category": "Fruit & Veg",
       "pricePence": 109,
+      "unitPricePence": 90,
+      "unitPriceSuffix": "kg",
       "qty": 1,
       "onList": false,
       "crossed": false,

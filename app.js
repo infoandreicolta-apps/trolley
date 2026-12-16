@@ -160,7 +160,31 @@
       imageCustom: !!item.imageCustom,
       imageSeedVersion: item.imageSeedVersion || 0,
       inBasket: !!item.inBasket,
+      unitPricePence: Number.isInteger(item.unitPricePence) ? item.unitPricePence : null,
+      unitPriceSuffix: item.unitPriceSuffix || '',
     };
+  }
+
+  function unitFrom(raw) {
+    if (!raw || !Number.isInteger(raw.unitPricePence) || !raw.unitPriceSuffix) {
+      return { unitPricePence: null, unitPriceSuffix: '' };
+    }
+    return { unitPricePence: raw.unitPricePence, unitPriceSuffix: String(raw.unitPriceSuffix) };
+  }
+
+  function hasUnitPrice(item) {
+    return !!(item && Number.isInteger(item.unitPricePence) && item.unitPriceSuffix);
+  }
+
+  function cataloguePrice(item) {
+    if (hasUnitPrice(item)) return money(item.unitPricePence) + '/' + item.unitPriceSuffix;
+    return money(item.pricePence);
+  }
+
+  function catalogueSize(item) {
+    const size = (item && item.size) || '';
+    if (!hasUnitPrice(item)) return size;
+    return size.replace(/\s*\([^)]*\)\s*$/, '').trim();
   }
 
   const SEED_IMAGE_VERSION = 2;
@@ -447,6 +471,7 @@
         imageCustom: false,
         imageSeedVersion: SEED_IMAGE_VERSION,
         inBasket: false,
+        ...unitFrom(raw),
       });
       count += 1;
       onProgress(count, data.items.length);
@@ -460,6 +485,7 @@
     await db.setMeta('lurpakSizeVersion', 1);
     await db.setMeta('seedItemsVersion', SEED_ITEMS_VERSION);
     await db.setMeta('seedItemsAdded', SEED_ITEMS_V1_IDS.slice());
+    await db.setMeta('unitPriceVersion', 1);
     rememberEye(false);
   }
 
@@ -518,6 +544,17 @@
     await db.setMeta('lurpakSizeVersion', 1);
   }
 
+  async function migrateUnitPrices() {
+    if ((await db.getMeta('unitPriceVersion')) === 1) return;
+    const item = findItem('bananas-loose');
+    if (item && !hasUnitPrice(item)) {
+      item.unitPricePence = 90;
+      item.unitPriceSuffix = 'kg';
+      await db.putItem(item);
+    }
+    await db.setMeta('unitPriceVersion', 1);
+  }
+
   function insertSeedCategories() {
     let changed = false;
     SEED_CATEGORY_INSERTS.forEach(({ category, after }) => {
@@ -561,6 +598,7 @@
       imageCustom: false,
       imageSeedVersion: SEED_IMAGE_VERSION,
       inBasket: false,
+      ...unitFrom(raw),
     };
     await db.putItem(item);
     setUrl(imageKey, imageBlob);
@@ -830,19 +868,22 @@
   function cardHtml(item) {
     const src = thumbUrl(item);
     const photo = src ? '<img src="' + esc(src) + '" alt="">' : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
+    const size = catalogueSize(item);
     return '<article class="card"><button type="button" class="im" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
       '<button type="button" class="nwrap" data-action="open" data-id="' + esc(item.id) + '"><div class="n">' + esc(item.name) + '</div></button>' +
-      '<div class="s">' + (item.size ? esc(item.size) : '') + '</div>' +
-      '<div class="pr"><span class="v">' + money(item.pricePence) + '</span>' + trolleyControl(item) + '</div></article>';
+      '<div class="s">' + (size ? esc(size) : '') + '</div>' +
+      '<div class="pr"><span class="v">' + cataloguePrice(item) + '</span>' + trolleyControl(item) + '</div></article>';
   }
 
   function miniHtml(item) {
     const src = thumbUrl(item);
     const photo = src ? '<img src="' + esc(src) + '" alt="">' : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
+    const size = catalogueSize(item);
     return '<div class="mini"><button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
-      '<button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + esc(item.name) + '</div>' +
-      (item.size ? '<div class="unit">' + esc(item.size) + '</div>' : '') + '</button>' +
-      '<div class="end"><span class="price">' + money(item.pricePence) + '</span>' + trolleyControl(item) + '</div></div>';
+      '<div class="copy"><button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + esc(item.name) + '</div>' +
+      (size ? '<div class="unit">' + esc(size) + '</div>' : '') +
+      '<div class="price">' + cataloguePrice(item) + '</div></button></div>' +
+      '<div class="act">' + trolleyControl(item) + '</div></div>';
   }
 
   function itemsHtml() {
@@ -1195,7 +1236,7 @@
     const item = findItem(id);
     if (!item || !item.onList) return;
     if (direction < 0 && item.qty <= 1) {
-      askRemoveFromTrolley(item);
+      await takeOffTrolley(id);
       return;
     }
     const next = Math.min(99, item.qty + direction);
@@ -1527,6 +1568,7 @@
         thumbKey,
         imageCustom: !!raw.imageCustom,
         imageSeedVersion: raw.imageSeedVersion || 0,
+        ...unitFrom(raw),
       });
     }
     await db.setMeta('categories', state.categories);
@@ -1864,6 +1906,11 @@
       }
       try {
         await migrateSeedItems();
+      } catch (error) {
+        console.error(error);
+      }
+      try {
+        await migrateUnitPrices();
       } catch (error) {
         console.error(error);
       }

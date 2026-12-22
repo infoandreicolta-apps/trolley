@@ -573,6 +573,40 @@
       "sourceSize": "400g tin (standard; not legible in photo)",
       "image": "images/baresa-chopped-tomatoes-peppers-chilli.jpg",
       "thumb": "images/baresa-chopped-tomatoes-peppers-chilli_thumb.jpg"
+    },
+    {
+      "id": "ribeye-steak-grass-fed",
+      "name": "Ribeye Steak, Grass Fed",
+      "brand": "",
+      "size": "283g",
+      "category": "Meat & Fish",
+      "pricePence": 929,
+      "qty": 1,
+      "onList": false,
+      "crossed": false,
+      "order": 31,
+      "lastBoughtAt": "2026-12-22T12:45:00.000Z",
+      "sourceName": "Ribeye Steak Grass Fed",
+      "sourceSize": "283g (10oz thick cut, 36 day matured, British grass fed)",
+      "image": "images/ribeye-steak-grass-fed.jpg",
+      "thumb": "images/ribeye-steak-grass-fed_thumb.jpg"
+    },
+    {
+      "id": "floralys-quilted-toilet-tissue-4-rolls",
+      "name": "Floralys Quilted Toilet Tissue",
+      "brand": "Floralys",
+      "size": "4 rolls",
+      "category": "Household",
+      "pricePence": 149,
+      "qty": 1,
+      "onList": false,
+      "crossed": false,
+      "order": 32,
+      "lastBoughtAt": "2026-12-22T12:45:00.000Z",
+      "sourceName": "Quilted Toilet Tissue 4pk",
+      "sourceSize": "4 rolls, 3 ply (Floralys Supreme Soft Quilted)",
+      "image": "images/floralys-quilted-toilet-tissue-4-rolls.jpg",
+      "thumb": "images/floralys-quilted-toilet-tissue-4-rolls_thumb.jpg"
     }
   ]
 }

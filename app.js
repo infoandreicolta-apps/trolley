@@ -198,7 +198,7 @@
   }
 
   const SEED_IMAGE_VERSION = 2;
-  const SEED_ITEMS_VERSION = 1;
+  const SEED_ITEMS_VERSION = 2;
   // Ids introduced by seedItemsVersion 1. Deleted starter items are not in this list, so they stay deleted.
   const SEED_ITEMS_V1_IDS = [
     'whole-british-milk-1-pint',
@@ -216,6 +216,12 @@
     'fresh-flat-leaf-parsley',
     'baresa-chopped-tomatoes-peppers-chilli',
   ];
+  // Ids introduced by seedItemsVersion 2 (22 Dec 2026 shop).
+  const SEED_ITEMS_V2_IDS = [
+    'ribeye-steak-grass-fed',
+    'floralys-quilted-toilet-tissue-4-rolls',
+  ];
+  const SEED_ITEMS_MIGRATED_IDS = SEED_ITEMS_V1_IDS.concat(SEED_ITEMS_V2_IDS);
   const SEED_CATEGORY_INSERTS = [
     { category: { name: 'Bakery', color: '#A0703C' }, after: 'Fruit & Veg' },
     { category: { name: 'Pasta', color: '#E0A21B' }, after: 'Tins & Jars' },
@@ -495,7 +501,7 @@
     await db.setMeta('seedImageVersion', SEED_IMAGE_VERSION);
     await db.setMeta('lurpakSizeVersion', 1);
     await db.setMeta('seedItemsVersion', SEED_ITEMS_VERSION);
-    await db.setMeta('seedItemsAdded', SEED_ITEMS_V1_IDS.slice());
+    await db.setMeta('seedItemsAdded', SEED_ITEMS_MIGRATED_IDS.slice());
     await db.setMeta('unitPriceVersion', 1);
     rememberEye(false);
   }
@@ -629,7 +635,7 @@
       console.error(error);
       return;
     }
-    const wanted = new Set(SEED_ITEMS_V1_IDS);
+    const wanted = new Set(SEED_ITEMS_MIGRATED_IDS);
     const added = new Set(await db.getMeta('seedItemsAdded') || []);
     const existing = new Set(state.items.map((item) => item.id));
     const batch = data.items.filter((raw) => wanted.has(raw.id));

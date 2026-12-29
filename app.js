@@ -8,6 +8,7 @@
     { name: 'Tins & Jars', color: '#C4682F' },
     { name: 'Pasta', color: '#E0A21B' },
     { name: 'Condiments & Oils', color: '#B08A14' },
+    { name: 'Tea & Coffee', color: '#7A4E2D' },
     { name: 'Chilled & Deli', color: '#D0509A' },
     { name: 'Meat & Fish', color: '#DF5650' },
     { name: 'Snacks', color: '#8B58D4' },
@@ -198,7 +199,7 @@
   }
 
   const SEED_IMAGE_VERSION = 2;
-  const SEED_ITEMS_VERSION = 2;
+  const SEED_ITEMS_VERSION = 3;
   // Ids introduced by seedItemsVersion 1. Deleted starter items are not in this list, so they stay deleted.
   const SEED_ITEMS_V1_IDS = [
     'whole-british-milk-1-pint',
@@ -221,10 +222,20 @@
     'ribeye-steak-grass-fed',
     'floralys-quilted-toilet-tissue-4-rolls',
   ];
-  const SEED_ITEMS_MIGRATED_IDS = SEED_ITEMS_V1_IDS.concat(SEED_ITEMS_V2_IDS);
+  // Ids introduced by seedItemsVersion 3 (29 Dec 2026 shop).
+  const SEED_ITEMS_V3_IDS = [
+    'bellarom-caffe-rosso-ground-coffee',
+    'freshona-gherkin-selection',
+    'semi-skimmed-british-milk-1-pint',
+    'cherry-tomatoes',
+    'alesto-salt-pepper-roasted-cashews-150g',
+    'carrots-1kg',
+  ];
+  const SEED_ITEMS_MIGRATED_IDS = SEED_ITEMS_V1_IDS.concat(SEED_ITEMS_V2_IDS, SEED_ITEMS_V3_IDS);
   const SEED_CATEGORY_INSERTS = [
     { category: { name: 'Bakery', color: '#A0703C' }, after: 'Fruit & Veg' },
     { category: { name: 'Pasta', color: '#E0A21B' }, after: 'Tins & Jars' },
+    { category: { name: 'Tea & Coffee', color: '#7A4E2D' }, after: 'Condiments & Oils' },
   ];
   // SHA-256 of the original cut-out WebP for each starter item. Used once to swap in studio photos.
   const PREVIOUS_SEED_IMAGE_HASHES = {

@@ -99,20 +99,11 @@ html.standalone,html.standalone body,html.standalone #app{height:100vh}
 .catwrap:first-child .cat{padding-top:6px}
 .cat .sub{font-weight:600;letter-spacing:.01em;text-transform:none;font-size:11px;color:#6E7A92}
 .rows{margin:0 12px}
-.swipe{position:relative;overflow:hidden;touch-action:pan-y}
-.swipe-reveal{
-  position:absolute;top:0;right:0;bottom:0;width:108px;
-  display:flex;align-items:center;justify-content:flex-end;gap:6px;
-  padding-right:14px;
-  background:#34C759;color:#06210c;
-  font-weight:800;font-size:11px;letter-spacing:.04em;text-transform:uppercase;
-}
-.swipe-reveal .tick{
-  width:22px;height:22px;border-radius:11px;background:#06210c;color:#34C759;
-  display:flex;align-items:center;justify-content:center;flex:none;
-}
-.swipe.armed .swipe-reveal{background:#3DDC66}
-.swipe-front{position:relative;z-index:1;background:var(--bg);transition:transform .18s ease}
+.trolley-item{position:relative;overflow:hidden}
+.row[data-trolley-row],.row[data-trolley-row] *{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.row[data-trolley-row]{position:relative}
+.row[data-trolley-row] .tile,.row[data-trolley-row] .info,.row[data-trolley-row] .heart,.row[data-trolley-row] .stepper{position:relative;z-index:2}
+.row[data-trolley-row] .row-haptic{z-index:1}
 .row{display:flex;align-items:flex-start;gap:10px;padding:12px 2px;border-bottom:0.5px solid rgba(142,153,176,.2);width:100%;text-align:left;user-select:none}
 .row .photocol{display:flex;flex-direction:column;align-items:center;gap:6px;flex:none}
 .row .tile{width:78px;height:78px;border-radius:12px}
@@ -148,32 +139,12 @@ html.standalone,html.standalone body,html.standalone #app{height:100vh}
 .stepper .p,.bigstep .p{background:var(--accent);color:var(--accent-ink)}
 .stepper .q{min-width:14px;text-align:center;font-weight:800;font-size:15px}
 .bigstep .q{font-size:20px;font-weight:800;min-width:18px;text-align:center}
-.skipped .name,.skipped .unit{color:#8791AC;text-decoration:line-through;text-decoration-thickness:1.6px}
-.skipped .name .br{color:#59627A}
-.skipped .tile{opacity:.62;filter:grayscale(.5)}
-.skipped .total,.skipped .price{color:#8791AC;text-decoration:line-through;font-weight:700}
-.skipped .tag{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#7A86A0;border:1.3px dashed #44506B;border-radius:8px;padding:2px 7px}
-.row.basket{background:rgba(52,199,89,.10)}
-.row.basket .tile{opacity:.86}
-.row.basket .unit{color:#8FBF9F}
-.basket-badge{
-  display:inline-flex;align-items:center;gap:4px;align-self:flex-end;
-  color:#34C759;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
-}
-.basket-badge .tick{
-  width:15px;height:15px;border-radius:8px;background:#34C759;color:#06210c;
-  display:inline-flex;align-items:center;justify-content:center;flex:none;
-}
-.row.pulse{animation:basket-pop .42s ease}
-@keyframes basket-pop{
-  0%{background:rgba(52,199,89,.42)}
-  100%{background:rgba(52,199,89,.10)}
-}
-.row.pulse:not(.basket){animation-name:basket-pop-off}
-@keyframes basket-pop-off{
-  0%{background:rgba(52,199,89,.32)}
-  100%{background:transparent}
-}
+.row.basket .name,.row.basket .unit{color:#8791AC;text-decoration:line-through;text-decoration-thickness:1.6px}
+.row.basket .name .br{color:#59627A}
+.row.basket .tile{opacity:.62;filter:grayscale(.5)}
+.row.basket .total,.row.basket .price{color:#8791AC;text-decoration:line-through;font-weight:700}
+.row.basket .tag{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#7A86A0;border:1.3px dashed #44506B;border-radius:8px;padding:2px 7px}
+.row.basket .tag{white-space:nowrap}
 .qty-chip{font-size:13px;font-weight:800;background:var(--surface);border:1.3px solid var(--line);border-radius:9px;padding:2px 8px;color:var(--text)}
 .qty-spacer{height:23px}
 .bottom{position:relative;flex:none;z-index:20;background:var(--bg);padding-bottom:max(14px, calc(env(safe-area-inset-bottom) - 16px))}
@@ -477,6 +448,4 @@ html.standalone,html.standalone body,html.standalone #app{height:100vh}
 .spark{display:block;margin-top:8px;width:100%}
 @media (prefers-reduced-motion:reduce){
   *{scroll-behavior:auto}
-  .swipe-front{transition:none}
-  .row.pulse{animation:none}
 }

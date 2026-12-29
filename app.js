@@ -46,9 +46,6 @@
   let suppressClick = false;
   let gesture = null;
   let undoFn = null;
-  let basketPulseId = '';
-  const SWIPE_MAX = 108;
-  const SWIPE_THRESHOLD = 64;
   const urlCache = new Map();
 
   const IC = {
@@ -157,7 +154,7 @@
       pricePence: item.pricePence,
       qty: item.qty,
       onList: !!item.onList,
-      crossed: !!item.crossed,
+      crossed: false,
       order: item.order || 0,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
@@ -290,6 +287,19 @@
   }
 
   const db = {
+    // Clear only the retired Skipped flag, preserving every other stored field.
+    async clearSkipped() {
+      const conn = await openDb();
+      const tx = conn.transaction('items', 'readwrite');
+      const request = tx.objectStore('items').openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        if (cursor.value.crossed) cursor.update({ ...cursor.value, crossed: false });
+        cursor.continue();
+      };
+      await txDone(tx);
+    },
     async putItem(item) {
       const conn = await openDb();
       const tx = conn.transaction('items', 'readwrite');
@@ -423,6 +433,15 @@
 
   async function loadState() {
     state.items = await db.allItems();
+    if (state.items.some((item) => item.crossed)) {
+      try {
+        await db.clearSkipped();
+        state.items = await db.allItems();
+      } catch (error) {
+        console.error(error);
+      }
+      state.items.forEach((item) => { item.crossed = false; });
+    }
     state.categories = (await db.getMeta('categories')) || DEFAULT_CATEGORIES.map((category) => ({ ...category }));
     state.hideCrossed = !!(await db.getMeta('hideCrossed'));
     try {
@@ -486,7 +505,7 @@
         pricePence: raw.pricePence,
         qty: raw.qty,
         onList: !!raw.onList,
-        crossed: !!raw.crossed,
+        crossed: false,
         order: raw.order,
         createdAt: at,
         updatedAt: at,
@@ -691,20 +710,12 @@
   function totals() {
     let buy = 0;
     let count = 0;
-    let skipped = 0;
-    let skippedCount = 0;
     state.items.forEach((item) => {
       if (!item.onList) return;
-      const line = item.pricePence * item.qty;
-      if (item.crossed) {
-        skipped += line;
-        skippedCount += 1;
-      } else {
-        buy += line;
-        count += 1;
-      }
+      buy += item.pricePence * item.qty;
+      count += 1;
     });
-    return { buy, count, skipped, skippedCount };
+    return { buy, count };
   }
 
   function listGroups() {
@@ -723,7 +734,7 @@
       return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
     }).map((name) => {
       const items = buckets.get(name);
-      const subtotal = items.reduce((sum, item) => sum + (item.crossed ? 0 : item.pricePence * item.qty), 0);
+      const subtotal = items.reduce((sum, item) => sum + item.pricePence * item.qty, 0);
       return { name, items, subtotal };
     });
   }
@@ -825,15 +836,11 @@
     return money(item.pricePence * item.qty);
   }
 
-  function basketBadge() {
-    return '<span class="basket-badge"><span class="tick" aria-hidden="true">' + IC.check(11, 3.4) + '</span>In basket</span>';
-  }
-
   function basketCounts() {
     let inBasket = 0;
     let buying = 0;
     state.items.forEach((item) => {
-      if (!item.onList || item.crossed) return;
+      if (!item.onList) return;
       buying += 1;
       if (item.inBasket) inBasket += 1;
     });
@@ -847,22 +854,16 @@
     const photo = src
       ? '<img src="' + esc(src) + '" alt="">'
       : '<span class="ph">' + esc(item.name.slice(0, 1)) + '</span>';
-    const inBasket = !!item.inBasket && !item.crossed;
-    const right = item.crossed
-      ? '<span class="tag">Skipped</span>'
-      : stepperHtml(item, false);
-    const tone = item.crossed ? ' skipped' : (inBasket ? ' basket' : '');
-    const pulse = basketPulseId === item.id ? ' pulse' : '';
-    const reveal = inBasket ? 'Undo' : 'In basket';
-    return '<div class="swipe" data-id="' + esc(item.id) + '">' +
-      '<div class="swipe-reveal" aria-hidden="true"><span class="tick">' + IC.check(14, 3.2) + '</span><span>' + reveal + '</span></div>' +
-      '<div class="swipe-front"><div class="row' + tone + pulse + '" data-action="cross" data-id="' + esc(item.id) + '">' +
+    const inBasket = !!item.inBasket;
+    const right = inBasket ? '<span class="tag">In basket</span>' : stepperHtml(item, false);
+    const tone = inBasket ? ' basket' : '';
+    return '<div class="trolley-item" data-id="' + esc(item.id) + '">' +
+      '<div class="row' + tone + '" data-trolley-row data-id="' + esc(item.id) + '">' +
       '<div class="photocol"><button type="button" class="tile" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.name) + ', open details">' + photo + '</button>' +
       heartHtml(item) + '</div>' +
       '<div class="mid"><button type="button" class="info" data-action="open" data-id="' + esc(item.id) + '"><div class="name">' + name + '</div></button>' +
-      '<div class="price">' + rowPrice(item) + '</div>' +
-      (inBasket ? basketBadge() : '') + '</div>' +
-      '<div class="right">' + right + '</div></div></div></div>';
+      '<div class="price">' + rowPrice(item) + '</div></div>' +
+      '<div class="right">' + right + '</div></div></div>';
   }
 
   function headHtml() {
@@ -879,7 +880,7 @@
 
   function totalBarHtml() {
     const figures = totals();
-    const allCount = figures.count + figures.skippedCount;
+    const allCount = figures.count;
     const noun = allCount === 1 ? 'item' : 'items';
     return '<div class="tbar" aria-live="polite">' +
       '<div class="items-line" data-total="items">' + allCount + ' ' + noun + '</div>' +
@@ -1033,8 +1034,8 @@
       ? '<div class="dot"><i></i>' + money(item.pricePence) + '</div>' + sparkline(history) + '<div class="v muted">Was ' + money(history[0].pence) + '</div>'
       : '<div class="dot"><i></i>' + money(item.pricePence) + '</div><div class="v muted">Charted as you shop again</div>';
     const buttons = item.onList
-      ? '<div class="btns"><button type="button" class="btn o" data-action="cross" data-id="' + esc(item.id) + '">' + (item.crossed ? 'Restore' : 'Cross off this trip') + '</button>' +
-        '<div class="btn y">' + (item.inBasket && !item.crossed ? 'In basket' : 'In trolley') + '</div></div>'
+      ? '<div class="btns"><button type="button" class="btn o" data-action="basket" data-id="' + esc(item.id) + '">' + (item.inBasket ? 'Not in basket' : 'Mark in basket') + hapticTickHtml() + '</button>' +
+        '<div class="btn y">' + (item.inBasket ? 'In basket' : 'In trolley') + '</div></div>'
       : '<div class="btns one"><button type="button" class="btn y" data-action="list-add" data-id="' + esc(item.id) + '">Add to Trolley' + hapticTickHtml() + '</button></div>';
     return '<div class="detail"><div class="detail-head">' +
       '<button type="button" class="back" data-action="back" aria-label="Back">' + IC.back + '</button>' +
@@ -1159,7 +1160,6 @@
     const previousSel = previous && typeof previous.selectionStart === 'number' ? previous.selectionStart : null;
     app.className = 'mode-' + (state.view === 'detail' ? 'detail' : state.view);
     app.innerHTML = shellHtml();
-    basketPulseId = '';
     document.querySelectorAll('[data-scroll]').forEach((el) => {
       if (positions[el.dataset.scroll] != null) el.scrollTop = positions[el.dataset.scroll];
     });
@@ -1304,23 +1304,12 @@
     await db.putItem(item);
   }
 
-  async function toggleCross(id) {
-    const item = findItem(id);
-    if (!item || !item.onList) return;
-    item.crossed = !item.crossed;
-    if (item.crossed) item.inBasket = false;
-    item.updatedAt = Date.now();
-    render();
-    await db.putItem(item);
-  }
-
   async function toggleBasket(id) {
     const item = findItem(id);
     if (!item || !item.onList) return;
     item.inBasket = !item.inBasket;
-    if (item.inBasket) item.crossed = false;
+    item.crossed = false;
     item.updatedAt = Date.now();
-    basketPulseId = id;
     render();
     await db.putItem(item);
   }
@@ -1641,7 +1630,7 @@
         pricePence,
         qty: Math.min(99, Math.max(1, raw.qty || 1)),
         onList: !!raw.onList,
-        crossed: !!raw.crossed && !raw.inBasket,
+        crossed: false,
         inBasket: !!raw.inBasket,
         order: raw.order || 0,
         createdAt: raw.createdAt || Date.now(),
@@ -1827,7 +1816,13 @@
       return;
     }
     if (action === 'open') { openDetail(id); return; }
-    if (action === 'cross') { toggleCross(id); return; }
+    if (action === 'basket') {
+      const fromTick = event.target.closest('.htick');
+      hapticPulse(10);
+      if (fromTick) afterTick(() => toggleBasket(id));
+      else toggleBasket(id);
+      return;
+    }
     if (action === 'eye') { toggleEye(); return; }
     if (action === 'nav') {
       if (el.dataset.nav === 'add') openEdit(null);
@@ -1923,7 +1918,7 @@
     if (action === 'reset-ask') {
       ask({
         title: 'Reset this trip?',
-        body: 'Skipped and in-basket marks are cleared. Nothing is deleted.',
+        body: 'In-basket marks are cleared. Nothing is deleted.',
         confirm: 'Reset trip',
         run: () => resetTrip(),
       });
@@ -2070,20 +2065,6 @@
         return;
       }
     }
-    if (event.target.closest('[data-action="fav"]')) return;
-    const front = event.target.closest('.swipe-front');
-    if (!front || !app.contains(front)) return;
-    const host = front.closest('.swipe');
-    gesture = {
-      kind: 'row',
-      id: host.dataset.id,
-      x: event.clientX,
-      y: event.clientY,
-      pointerId: event.pointerId,
-      dragging: false,
-      lastX: 0,
-      captured: false,
-    };
   }
 
   function onPointerMove(event) {
@@ -2112,27 +2093,6 @@
       detail.style.transform = 'translateX(' + x + 'px)';
       return;
     }
-    if (!gesture.dragging) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      if (Math.abs(dy) > Math.abs(dx)) {
-        gesture = null;
-        return;
-      }
-      gesture.dragging = true;
-      const cap = document.querySelector('.swipe[data-id="' + CSS.escape(gesture.id) + '"] .swipe-front');
-      if (cap && !gesture.captured) {
-        try { cap.setPointerCapture(event.pointerId); gesture.captured = true; } catch (error) { /* synthetic pointers */ }
-      }
-    }
-    event.preventDefault();
-    const host = document.querySelector('.swipe[data-id="' + CSS.escape(gesture.id) + '"]');
-    const front = host && host.querySelector('.swipe-front');
-    if (!front) return;
-    const x = Math.max(-SWIPE_MAX, Math.min(0, dx));
-    gesture.lastX = x;
-    front.style.transition = 'none';
-    front.style.transform = 'translateX(' + x + 'px)';
-    host.classList.toggle('armed', x <= -SWIPE_THRESHOLD);
   }
 
   function onPointerUp(event) {
@@ -2159,18 +2119,182 @@
       detail.style.transform = '';
       return;
     }
-    if (current.lastX <= -SWIPE_THRESHOLD) {
-      toggleBasket(current.id);
+  }
+
+  const DOUBLE_TAP_MS = 300;
+  let activeTap = null;
+  let lastTap = null;
+  let rowHaptic = null;
+  let rowHapticTimer = 0;
+  let pendingBasket = null;
+
+  function trolleyTapRow(target) {
+    if (!(target instanceof Element) || state.view !== 'list' || state.sheet || dialog || !state.ready) return null;
+    const row = target.closest('.row[data-trolley-row]');
+    if (!row || !app.contains(row)) return null;
+    if (target.closest('.row-haptic')) return row;
+    for (let el = target; el && el !== row; el = el.parentElement) {
+      if (el.matches('button, a, input, select, textarea, label, .stepper, .bigstep, .heart, [data-action], [contenteditable="true"]')) return null;
+    }
+    return row;
+  }
+
+  function removeRowHaptic() {
+    clearTimeout(rowHapticTimer);
+    rowHapticTimer = 0;
+    if (rowHaptic) rowHaptic.remove();
+    rowHaptic = null;
+  }
+
+  // Only the second tap of a possible double tap lands on the haptic switch.
+  // Sub-controls are stacked above it, so they keep their own taps.
+  function armRowHaptic(id) {
+    removeRowHaptic();
+    const row = [...app.querySelectorAll('.row[data-trolley-row]')].find((el) => el.dataset.id === id);
+    if (!row || state.view !== 'list') return;
+    row.insertAdjacentHTML('beforeend', hapticTickHtml().replace('class="htick"', 'class="htick row-haptic"'));
+    rowHaptic = row.lastElementChild;
+    const remaining = lastTap ? Math.max(0, DOUBLE_TAP_MS - (performance.now() - lastTap.endTime)) : 0;
+    rowHapticTimer = setTimeout(removeRowHaptic, remaining);
+  }
+
+  function resetRowTaps() {
+    activeTap = null;
+    lastTap = null;
+    removeRowHaptic();
+  }
+
+  function finishPendingBasket() {
+    if (!pendingBasket) return;
+    const pending = pendingBasket;
+    pendingBasket = null;
+    clearTimeout(pending.timer);
+    hapticPulse(10);
+    toggleBasket(pending.id);
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    if (pendingBasket) {
+      removeRowHaptic();
+      finishPendingBasket();
+    }
+    if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) {
+      resetRowTaps();
       return;
     }
-    const host = document.querySelector('.swipe[data-id="' + CSS.escape(current.id) + '"]');
-    const front = host && host.querySelector('.swipe-front');
-    if (front) {
-      front.style.transition = '';
-      front.style.transform = '';
+    const row = trolleyTapRow(event.target);
+    if (!row) {
+      resetRowTaps();
+      return;
     }
-    if (host) host.classList.remove('armed');
-  }
+    const viaHaptic = !!event.target.closest('.row-haptic');
+    if (rowHaptic) {
+      clearTimeout(rowHapticTimer);
+      rowHapticTimer = 0;
+    }
+    activeTap = {
+      pointerId: event.pointerId,
+      id: row.dataset.id,
+      row,
+      x: event.clientX,
+      y: event.clientY,
+      time: event.timeStamp,
+      type: event.pointerType,
+      viaHaptic,
+      moved: false,
+    };
+  }, true);
+
+  document.addEventListener('pointermove', (event) => {
+    if (!activeTap || event.pointerId !== activeTap.pointerId) return;
+    if (Math.hypot(event.clientX - activeTap.x, event.clientY - activeTap.y) > 12) activeTap.moved = true;
+  }, { capture: true, passive: true });
+
+  document.addEventListener('pointerup', (event) => {
+    if (!activeTap || event.pointerId !== activeTap.pointerId) return;
+    const tap = activeTap;
+    activeTap = null;
+    const distance = Math.hypot(event.clientX - tap.x, event.clientY - tap.y);
+    const row = trolleyTapRow(event.target);
+    if (tap.moved || distance > 12 || event.timeStamp - tap.time > 600 ||
+        !row || row.dataset.id !== tap.id || !tap.row.isConnected) {
+      resetRowTaps();
+      return;
+    }
+    const previous = lastTap;
+    const isDouble = previous && previous.id === tap.id &&
+      tap.time >= previous.endTime &&
+      tap.time - previous.endTime <= DOUBLE_TAP_MS &&
+      Math.hypot(tap.x - previous.x, tap.y - previous.y) <= 30;
+    if (!isDouble) {
+      removeRowHaptic();
+      lastTap = {
+        id: tap.id,
+        x: event.clientX,
+        y: event.clientY,
+        endTime: event.timeStamp,
+        touch: tap.type !== 'mouse',
+      };
+      return;
+    }
+    lastTap = null;
+    if (tap.viaHaptic && rowHaptic && rowHaptic.isConnected) {
+      pendingBasket = {
+        id: tap.id,
+        timer: setTimeout(() => {
+          removeRowHaptic();
+          finishPendingBasket();
+        }, 120),
+      };
+    } else {
+      removeRowHaptic();
+      hapticPulse(10);
+      toggleBasket(tap.id);
+    }
+  }, true);
+
+  document.addEventListener('pointercancel', resetRowTaps, true);
+  document.addEventListener('scroll', () => {
+    if (activeTap || lastTap) resetRowTaps();
+  }, { capture: true, passive: true });
+
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const tick = target.closest('.row-haptic');
+    if (tick) {
+      event.stopPropagation();
+      if (target.matches('.htick input')) return;
+      const pending = pendingBasket;
+      if (pending) {
+        afterTick(finishPendingBasket);
+      } else {
+        event.preventDefault();
+        removeRowHaptic();
+      }
+      return;
+    }
+    const row = trolleyTapRow(target);
+    if (row) {
+      event.stopPropagation();
+      // Arm after the first tap's click, so that first tap never activates the switch.
+      if (lastTap && lastTap.touch && lastTap.id === row.dataset.id && !activeTap) {
+        armRowHaptic(lastTap.id);
+      }
+      return;
+    }
+    if (lastTap) resetRowTaps();
+  }, true);
+
+  app.addEventListener('dblclick', (event) => {
+    if (trolleyTapRow(event.target)) event.preventDefault();
+  });
+  app.addEventListener('contextmenu', (event) => {
+    if (trolleyTapRow(event.target)) event.preventDefault();
+  });
+  app.addEventListener('selectstart', (event) => {
+    if (event.target instanceof Element && event.target.closest('.row[data-trolley-row]')) event.preventDefault();
+  });
 
   app.addEventListener('click', onClick);
   app.addEventListener('input', onInput);
